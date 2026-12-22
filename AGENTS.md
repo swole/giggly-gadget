@@ -119,7 +119,7 @@ Green `npm run check` proves the code; it does not prove the page. Before report
 - Base: `origin/main` (what `vercel --prod` last shipped; `git fetch` first)
 - Candidate: the working branch, committed before round 1
 - Tests: `npm run check`, plus `node scripts/e2e/screens.mjs` on a production build, and `scripts/e2e/plan-dnd.mjs` when the planner changed; reviewers may run `npm run check` and must not start the app, call its routes or run scripts that read `.env.local` (dev is production data)
-- Ships by: `git push origin <branch>:main`, then `npx --no-install vercel --prod --yes` from the clone
+- Ships by: `git push origin <branch>:main`, then `vercel --prod --yes` from the clone
 - On a hold: open findings go in `wiki/personal/giggly-gadget.md` in the home workspace; Johnny hears the same day
 
 ## Working across machines
