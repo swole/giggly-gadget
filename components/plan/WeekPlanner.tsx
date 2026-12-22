@@ -323,7 +323,7 @@ export function WeekPlanner({
     <main data-live={status}>
       <PageHead title={title} sub={status === "reconnecting" ? "Reconnecting" : mealCount === 0 ? "Nothing planned yet." : `${mealCount} ${mealCount === 1 ? "meal" : "meals"} planned.`}>
         <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center justify-between rounded-[var(--radius-btn)] bg-white/16">
+          <div className="flex min-w-0 flex-1 items-center justify-between weave-bar rounded-[var(--radius-btn)]">
             <Link href={`/plan?week=${addDays(weekOf, -7)}`} className="icon-btn hover:bg-white/15" aria-label="Week before">
               <ChevronLeftIcon size={22} />
             </Link>
@@ -335,7 +335,7 @@ export function WeekPlanner({
           <button onClick={() => setRollSheet({ kind: "week" })} className="btn btn-yolk">
             <Die size={18} /> Roll
           </button>
-          <button onClick={() => setWeekSheet(true)} className="icon-btn btn-glass" aria-label="More for this week">
+          <button onClick={() => setWeekSheet(true)} className="icon-btn btn-weave" aria-label="More for this week">
             <DotsIcon size={22} />
           </button>
         </div>
@@ -687,7 +687,7 @@ function DragFace({ meal, recipe, caption }: { meal: PlannedMeal; recipe: Librar
           {caption.text}
         </span>
       )}
-      <div className="animate-lift flex h-full w-full -rotate-1 scale-[1.02] items-center gap-2.5 rounded-2xl bg-card py-1.5 pl-1.5 pr-2 shadow-[0_18px_34px_-14px_rgb(16_27_75/0.6)] ring-2 ring-yolk">
+      <div className="animate-lift flex h-full w-full -rotate-1 scale-[1.02] items-center gap-2.5 rounded-2xl bg-card py-1.5 pl-1.5 pr-2 shadow-[0_18px_34px_-14px_rgb(42_36_18/0.6)] ring-2 ring-yolk">
         <MealThumb meal={meal} recipe={recipe} />
         <span className="line-clamp-2 min-w-0 flex-1 text-[15px] font-semibold leading-tight text-ink">{meal.recipe_id === null ? meal.custom_text : (recipe?.title ?? "Recipe")}</span>
       </div>

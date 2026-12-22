@@ -1,44 +1,55 @@
 @import "tailwindcss";
 
-/* Giggly Gadget: a fried egg on a blue enamel plate.
-   Cobalt speckled enamel carries every page header, egg white is the page, the yolk is the
-   one warm accent. Colour does a job here:
-     brand   the thing to press, and "tried" on a plate's rim
+/* Giggly Gadget: a fried egg on a banana leaf.
+   Woven rattan carries every page header with a banana leaf laid along its edge; the page is
+   unbleached paper and the yolk is the one warm accent. Colour does a job here:
+     brand   the thing to press, "tried" on a plate's rim, and done
      yolk    liked, chosen, celebrated; also anything written for the cook
-     leaf    done
-     chilli  wrong, missing or about to be deleted. Never decoration. */
+     chilli  wrong, missing or about to be deleted. Never decoration.
+   On the weave: dark ink for words (weave-ink, weave-soft), brand-deep keys for buttons. */
 @theme {
-  --color-page: #f3f6fc;
-  --color-well: #e3eaf8;
-  --color-card: #ffffff;
-  --color-line: #c6d2ec;
-  --color-line-soft: #dfe7f6;
+  --color-page: #eceadb;
+  --color-well: #dcd9c1;
+  --color-card: #fffdf6;
+  --color-line: #c4bf9d;
+  --color-line-soft: #e6e2cf;
 
-  --color-ink: #101b4b;
-  --color-body: #26315f;
-  --color-muted: #515c8a;
-  --color-faint: #5b6590;
+  --color-ink: #2a2412;
+  --color-body: #403823;
+  --color-muted: #5e553a;
+  --color-faint: #625a40;
 
-  --color-brand: #1f3fc4;
-  --color-brand-deep: #152c91;
-  --color-brand-tint: #e4eafc;
-  --color-yolk: #ffc22e;
-  --color-yolk-deep: #835400;
-  --color-yolk-tint: #fff2cc;
-  --color-leaf: #14714a;
-  --color-leaf-tint: #dcf2e6;
-  --color-chilli: #c42a26;
-  --color-chilli-tint: #fde8e5;
+  --color-brand: #2d6431;
+  --color-brand-deep: #17401b;
+  --color-brand-tint: #dbe6cb;
+  --color-yolk: #f0b22c;
+  --color-yolk-lip: #ad7a0a;
+  --color-yolk-deep: #6d4700;
+  --color-yolk-tint: #f9e8ba;
+  --color-leaf: #2d6431;
+  --color-leaf-tint: #dbe6cb;
+  --color-chilli: #ab2c1a;
+  --color-chilli-tint: #f8ded4;
 
-  --font-display: var(--font-bagel), "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
+  /* The yolk with a face on it, brighter than the accent. */
+  --color-egg: #ffc22e;
+  --color-weave: #d3a868;
+  --color-weave-ink: #2a1d0c;
+  --color-weave-soft: #3f2d14;
+  /* Edges with no colour of their own: a plate with no status, an empty box to tick, a dish never tried. */
+  --color-rim: #b3a877;
+  --color-rim-new: #7f9a62;
+  --color-box: #8a8058;
+
+  --font-display: var(--font-sansita), "Trebuchet MS", sans-serif;
   --font-sans: var(--font-onest), ui-sans-serif, system-ui, -apple-system, sans-serif;
 
   --radius-btn: 0.875rem;
   --radius-card: 1.25rem;
   --radius-sheet: 1.75rem;
 
-  --shadow-card: 0 1px 2px rgb(16 27 75 / 0.06), 0 10px 24px -18px rgb(16 27 75 / 0.45);
-  --shadow-sheet: 0 -12px 48px -12px rgb(16 27 75 / 0.4);
+  --shadow-card: 0 1px 2px rgb(42 36 18 / 0.06), 0 10px 24px -18px rgb(42 36 18 / 0.45);
+  --shadow-sheet: 0 -12px 48px -12px rgb(42 36 18 / 0.4);
 }
 
 html,
@@ -62,15 +73,28 @@ button, a, label, summary { touch-action: manipulation; }
 @layer components {
 .font-display {
   font-family: var(--font-display);
-  font-weight: 400;
-  letter-spacing: 0;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
-/* The enamel: flat cobalt with the white flecks of speckled camping ware. */
-.enamel {
-  background-color: var(--color-brand);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><g fill='white'><circle cx='12' cy='22' r='1.1' opacity='.55'/><circle cx='37' cy='9' r='.7' opacity='.4'/><circle cx='61' cy='31' r='1.5' opacity='.45'/><circle cx='88' cy='14' r='.8' opacity='.6'/><circle cx='121' cy='27' r='1.2' opacity='.35'/><circle cx='149' cy='8' r='.9' opacity='.5'/><circle cx='171' cy='36' r='1.4' opacity='.4'/><circle cx='23' cy='58' r='.8' opacity='.5'/><circle cx='49' cy='72' r='1.2' opacity='.3'/><circle cx='78' cy='55' r='.7' opacity='.6'/><circle cx='104' cy='68' r='1.6' opacity='.35'/><circle cx='137' cy='59' r='.8' opacity='.5'/><circle cx='163' cy='79' r='1' opacity='.45'/><circle cx='8' cy='97' r='1.4' opacity='.35'/><circle cx='34' cy='112' r='.8' opacity='.55'/><circle cx='66' cy='99' r='1' opacity='.4'/><circle cx='93' cy='117' r='.7' opacity='.6'/><circle cx='126' cy='101' r='1.3' opacity='.4'/><circle cx='154' cy='121' r='.7' opacity='.5'/><circle cx='18' cy='143' r='1' opacity='.45'/><circle cx='45' cy='158' r='1.5' opacity='.3'/><circle cx='73' cy='139' r='.8' opacity='.55'/><circle cx='101' cy='163' r='1.1' opacity='.4'/><circle cx='131' cy='146' r='.7' opacity='.6'/><circle cx='169' cy='165' r='1.2' opacity='.35'/></g></svg>");
-  background-size: 180px 180px;
+/* Woven rattan, worn smooth on the left where the words are. */
+.weave {
+  --smooth: linear-gradient(96deg, var(--color-weave) 46%, rgb(211 168 104 / 0.78) 68%, rgb(211 168 104 / 0.1) 96%);
+  background-color: #c89a58;
+  background-image: var(--smooth), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='h' x2='0' y2='1'%3E%3Cstop stop-color='%23dcb273'/%3E%3Cstop offset='1' stop-color='%23b98645'/%3E%3C/linearGradient%3E%3ClinearGradient id='v'%3E%3Cstop stop-color='%23d0a363'/%3E%3Cstop offset='1' stop-color='%23a97639'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='36' height='36' fill='%236d4720'/%3E%3Crect x='-1' y='0.4' width='20' height='5.2' rx='2' fill='url(%23h)'/%3E%3Crect x='-1' y='6.4' width='20' height='5.2' rx='2' fill='url(%23h)'/%3E%3Crect x='-1' y='12.4' width='20' height='5.2' rx='2' fill='url(%23h)'/%3E%3Crect x='17' y='18.4' width='20' height='5.2' rx='2' fill='url(%23h)'/%3E%3Crect x='17' y='24.4' width='20' height='5.2' rx='2' fill='url(%23h)'/%3E%3Crect x='17' y='30.4' width='20' height='5.2' rx='2' fill='url(%23h)'/%3E%3Crect x='18.4' y='-1' width='5.2' height='20' rx='2' fill='url(%23v)'/%3E%3Crect x='24.4' y='-1' width='5.2' height='20' rx='2' fill='url(%23v)'/%3E%3Crect x='30.4' y='-1' width='5.2' height='20' rx='2' fill='url(%23v)'/%3E%3Crect x='0.4' y='17' width='5.2' height='20' rx='2' fill='url(%23v)'/%3E%3Crect x='6.4' y='17' width='5.2' height='20' rx='2' fill='url(%23v)'/%3E%3Crect x='12.4' y='17' width='5.2' height='20' rx='2' fill='url(%23v)'/%3E%3C/svg%3E");
+  background-size: auto, 36px 36px;
+  color: var(--color-weave-ink);
+}
+/* Where words run the full width. */
+.weave-calm { --smooth: linear-gradient(rgb(211 168 104 / 0.86), rgb(211 168 104 / 0.86)); }
+
+/* A banana leaf laid along the edge: one across a phone, more of them end to end on a wide screen. */
+.leaf-edge {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 28px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='28' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath d='M0 13C10 15 60 10 200 12S390 15 400 13V28H0Z' fill='%23eceadb'/%3E%3Cpath d='M0 12C60 0 150 2 210 6s130-2 190 6v5c-60 9-124 5-190 6S60 24 0 17Z' transform='translate(0 2)' fill='%232a2412' opacity='.16'/%3E%3Cpath id='l' d='M0 12C60 0 150 2 210 6s130-2 190 6v5c-60 9-124 5-190 6S60 24 0 17Z' fill='%232d6431'/%3E%3CclipPath id='c'%3E%3Cpath d='M0 12C60 0 150 2 210 6s130-2 190 6v5c-60 9-124 5-190 6S60 24 0 17Z'/%3E%3C/clipPath%3E%3Cpath clip-path='url(%23c)' d='M4 13l7-7M4 15l7 7M14 13l7-7M14 15l7 7M24 13l7-7M24 15l7 7M34 13l7-7M34 15l7 7M44 13l7-7M44 15l7 7M54 13l7-7M54 15l7 7M64 13l7-7M64 15l7 7M74 13l7-7M74 15l7 7M84 13l7-7M84 15l7 7M94 13l7-7M94 15l7 7M104 13l7-7M104 15l7 7M114 13l7-7M114 15l7 7M124 13l7-7M124 15l7 7M134 13l7-7M134 15l7 7M144 13l7-7M144 15l7 7M154 13l7-7M154 15l7 7M164 13l7-7M164 15l7 7M174 13l7-7M174 15l7 7M184 13l7-7M184 15l7 7M194 13l7-7M194 15l7 7M204 13l7-7M204 15l7 7M214 13l7-7M214 15l7 7M224 13l7-7M224 15l7 7M234 13l7-7M234 15l7 7M244 13l7-7M244 15l7 7M254 13l7-7M254 15l7 7M264 13l7-7M264 15l7 7M274 13l7-7M274 15l7 7M284 13l7-7M284 15l7 7M294 13l7-7M294 15l7 7M304 13l7-7M304 15l7 7M314 13l7-7M314 15l7 7M324 13l7-7M324 15l7 7M334 13l7-7M334 15l7 7M344 13l7-7M344 15l7 7M354 13l7-7M354 15l7 7M364 13l7-7M364 15l7 7M374 13l7-7M374 15l7 7M384 13l7-7M384 15l7 7M394 13l7-7M394 15l7 7' stroke='%234f8a4a' stroke-width='.9' fill='none'/%3E%3Cpath d='M0 14.5C80 9.5 150 14 210 14.5s130-1.5 190 0' stroke='%23a9c777' stroke-width='1.8' fill='none'/%3E%3C/svg%3E") 0 0 / 420px 28px round no-repeat;
+  pointer-events: none;
 }
 
 .scrollbar-none {
@@ -79,7 +103,7 @@ button, a, label, summary { touch-action: manipulation; }
 }
 .scrollbar-none::-webkit-scrollbar { display: none; }
 
-/* ---- Buttons: enamel keys. A darker lower lip, and they go down when pressed. ---- */
+/* ---- Buttons: wooden keys. A darker lower lip, and they go down when pressed. ---- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -99,12 +123,12 @@ button, a, label, summary { touch-action: manipulation; }
 .btn-sm { min-height: 2.25rem; padding: 0.3rem 0.75rem; font-size: 0.8125rem; border-radius: 0.7rem; }
 
 .btn-primary { background: var(--color-brand); color: #fff; box-shadow: 0 3px 0 var(--color-brand-deep); }
-.btn-primary:hover { background: #1a36ad; }
+.btn-primary:hover { background: #245228; }
 .btn-primary:active { box-shadow: 0 1px 0 var(--color-brand-deep); }
 
-.btn-yolk { background: var(--color-yolk); color: var(--color-ink); box-shadow: 0 3px 0 #d99a00; }
-.btn-yolk:hover { background: #ffcb4c; }
-.btn-yolk:active { box-shadow: 0 1px 0 #d99a00; }
+.btn-yolk { background: var(--color-yolk); color: var(--color-ink); box-shadow: 0 3px 0 var(--color-yolk-lip); }
+.btn-yolk:hover { background: #f6c04a; }
+.btn-yolk:active { box-shadow: 0 1px 0 var(--color-yolk-lip); }
 
 .btn-quiet { background: var(--color-card); color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-line); }
 .btn-quiet:hover { box-shadow: inset 0 0 0 1.5px var(--color-brand); color: var(--color-brand); }
@@ -115,7 +139,11 @@ button, a, label, summary { touch-action: manipulation; }
 .btn-danger { background: var(--color-card); color: var(--color-chilli); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-chilli) 45%, transparent); }
 .btn-danger:hover { background: var(--color-chilli-tint); }
 
-/* On the enamel header. */
+/* On the weave. */
+.btn-weave { background: var(--color-brand-deep); color: #fff; }
+.btn-weave:hover { background: var(--color-brand); }
+.weave-bar { background: var(--color-brand-deep); color: #fff; }
+/* On a membership card's own colour. */
 .btn-glass { background: rgb(255 255 255 / 0.16); color: #fff; }
 .btn-glass:hover { background: rgb(255 255 255 / 0.26); }
 
@@ -135,9 +163,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline: 3px solid var(--color-brand);
   outline-offset: 2px;
 }
-/* On the enamel and on ink, blue would vanish. */
-.enamel :focus-visible, .on-ink :focus-visible { outline-color: var(--color-yolk); }
-.enamel .bg-card :focus-visible { outline-color: var(--color-brand); }
+/* Green vanishes on ink, and next to a green key on the weave. */
+.on-ink :focus-visible { outline-color: var(--color-yolk); }
+.weave :focus-visible { outline-color: var(--color-weave-ink); }
+.weave .bg-card :focus-visible { outline-color: var(--color-brand); }
 /* Inside a clipped, coloured card: drawn inwards, in the card's own ink. */
 .ring-inside :focus-visible { outline-color: currentcolor; outline-offset: -5px; }
 .amount:focus-within { box-shadow: inset 0 0 0 2px var(--color-brand); }
@@ -177,15 +206,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 .card { background: var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
 
-/* ---- The plate. Its rim says where the dish stands: dashed = never tried, cobalt = tried, yolk = go-to. ---- */
+/* ---- The plate. Its rim says where the dish stands: dashed = never tried, green = tried, yolk = go-to. ---- */
 .plate {
-  --rim: #8ea2de;
+  --rim: var(--color-rim);
   position: relative;
   display: block;
   aspect-ratio: 1;
   border-radius: 9999px;
   background: #fff;
-  box-shadow: 0 1px 2px rgb(16 27 75 / 0.12), 0 14px 22px -14px rgb(16 27 75 / 0.5);
+  box-shadow: 0 1px 2px rgb(42 36 18 / 0.12), 0 14px 22px -14px rgb(42 36 18 / 0.5);
 }
 .plate::after {
   content: "";
@@ -195,7 +224,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   border: 3px solid var(--rim);
   pointer-events: none;
 }
-.plate[data-status="new"]::after { border-style: dashed; --rim: #7f95da; }
+.plate[data-status="new"]::after { border-style: dashed; --rim: var(--color-rim-new); }
 .plate[data-status="tried"]::after { --rim: var(--color-brand); }
 .plate[data-status="goto"]::after { --rim: var(--color-yolk); border-width: 4px; }
 .plate-sm::after { border-width: 2px !important; }
@@ -278,12 +307,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .animate-scan-in { animation: scan-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 /* Planner drag: the held meal comes up off the page into its tilt. */
-@keyframes lift { from { rotate: 0deg; scale: 1; box-shadow: 0 1px 3px -1px rgb(16 27 75 / 0.3); } }
+@keyframes lift { from { rotate: 0deg; scale: 1; box-shadow: 0 1px 3px -1px rgb(42 36 18 / 0.3); } }
 .animate-lift { animation: lift 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .skeleton {
-  background: linear-gradient(100deg, var(--color-well) 40%, #f0f4fd 50%, var(--color-well) 60%) 0 0 / 200% 100%;
+  background: linear-gradient(100deg, var(--color-well) 40%, #eeebda 50%, var(--color-well) 60%) 0 0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
 

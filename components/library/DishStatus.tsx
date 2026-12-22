@@ -11,7 +11,7 @@ export function statusText(r: Pick<LibraryRecipe, "status" | "stats">): string {
 export function DishStatus({ r, className = "" }: { r: Pick<LibraryRecipe, "status" | "stats">; className?: string }) {
   const look =
     r.status === "new"
-      ? "bg-card text-brand outline-dashed outline-[1.5px] -outline-offset-[1.5px] outline-[#7f95da]"
+      ? "bg-card text-brand outline-dashed outline-[1.5px] -outline-offset-[1.5px] outline-rim-new"
       : r.status === "goto"
         ? "bg-yolk text-ink"
         : "bg-brand text-white";

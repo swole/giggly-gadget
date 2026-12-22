@@ -78,7 +78,7 @@ export function SurpriseSheet({ recipes, onClose }: { recipes: LibraryRecipe[]; 
           <Link key={turn} href={`/recipes/${pick.id}`} className="animate-scan-in mt-5 block text-center">
             <span className="relative mx-auto block w-48">
               <Plate src={pick.image_url} status={pick.status} px={192} eager />
-              <DishStatus r={pick} className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/3 shadow-[0_2px_6px_rgb(16_27_75/0.2)]" />
+              <DishStatus r={pick} className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/3 shadow-[0_2px_6px_rgb(42_36_18/0.2)]" />
             </span>
             <span className="font-display mt-6 block text-2xl leading-tight text-ink">{pick.title}</span>
             <span className="mt-1 block text-[15px] text-muted">

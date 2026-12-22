@@ -107,14 +107,14 @@ export function RoleSheet({
 
   return (
     <div
-      className={`fixed inset-0 z-[60] flex flex-col items-center sm:justify-center sm:gap-8 ${firstVisit ? "enamel justify-between" : "animate-fade-in justify-end bg-ink/45"}`}
+      className={`fixed inset-0 z-[60] flex flex-col items-center sm:justify-center sm:gap-8 ${firstVisit ? "weave weave-calm justify-between" : "animate-fade-in justify-end bg-ink/45"}`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="role-title"
     >
       {firstVisit && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center pt-[env(safe-area-inset-top)] text-white sm:flex-none">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center pt-[env(safe-area-inset-top)] sm:flex-none">
           <Yolk mood="laugh" size={168} wobble="once" />
           <p className="font-display mt-4 text-[2.5rem] leading-none">Giggly Gadget</p>
         </div>

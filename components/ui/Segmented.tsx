@@ -24,7 +24,7 @@ export function Segmented<T extends string>({
           disabled={disabled}
           onClick={() => onChange(v)}
           className={`min-h-11 flex-1 rounded-xl px-1 text-sm transition-colors ${
-            v === value ? "bg-card font-semibold text-ink shadow-[0_1px_3px_rgb(16_27_75/0.18)]" : "font-medium text-muted"
+            v === value ? "bg-card font-semibold text-ink shadow-[0_1px_3px_rgb(42_36_18/0.18)]" : "font-medium text-muted"
           }`}
         >
           {text}

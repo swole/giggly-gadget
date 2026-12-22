@@ -83,13 +83,13 @@ export function SpendPage({
       <PageHead
         title="Spending"
         aside={
-          <Link href={`/grocery?week=${week}`} className="btn btn-glass">
+          <Link href={`/grocery?week=${week}`} className="btn btn-weave">
             List
           </Link>
         }
       >
         <div className="flex items-center gap-3">
-          <div className="flex min-w-0 flex-1 items-center justify-between rounded-[var(--radius-btn)] bg-white/16">
+          <div className="flex min-w-0 flex-1 items-center justify-between weave-bar rounded-[var(--radius-btn)]">
             <Link href={`/spend?week=${addDays(week, -7)}`} className="icon-btn hover:bg-white/15" aria-label="Week before">
               <ChevronLeftIcon size={22} />
             </Link>
@@ -98,7 +98,7 @@ export function SpendPage({
               <ChevronRightIcon size={22} />
             </Link>
           </div>
-          <span className="shrink-0 text-2xl font-semibold tabular-nums">{formatSgd(total)}</span>
+          <span className="flex h-11 shrink-0 items-center rounded-[var(--radius-btn)] bg-card px-3 text-xl font-semibold tabular-nums">{formatSgd(total)}</span>
         </div>
       </PageHead>
 

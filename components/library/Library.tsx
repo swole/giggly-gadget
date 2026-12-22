@@ -111,7 +111,7 @@ export function Library({
         sub={planner ? `You have tried ${tried} of ${counts.all}.` : "Find a dish to see how it is made."}
         aside={
           planner && (
-            <button className="icon-btn btn-glass" onClick={() => setSheet("surprise")} aria-label="Surprise me with a dish">
+            <button className="icon-btn btn-weave" onClick={() => setSheet("surprise")} aria-label="Surprise me with a dish">
               <Die size={22} />
             </button>
           )
@@ -168,7 +168,7 @@ export function Library({
                     role="tab"
                     aria-selected={on}
                     onClick={() => show(key === "browse" ? { tab: key, filters: NO_FILTERS, sort: "best" } : { tab: key })}
-                    className={`min-h-10 flex-1 whitespace-nowrap rounded-xl px-1 text-sm transition-colors ${on ? "bg-card font-semibold text-ink shadow-[0_1px_3px_rgb(16_27_75/0.18)]" : "font-medium text-muted"}`}
+                    className={`min-h-10 flex-1 whitespace-nowrap rounded-xl px-1 text-sm transition-colors ${on ? "bg-card font-semibold text-ink shadow-[0_1px_3px_rgb(42_36_18/0.18)]" : "font-medium text-muted"}`}
                   >
                     {label}
                   </button>

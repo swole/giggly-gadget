@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Bagel_Fat_One, Onest } from "next/font/google";
+import { Onest, Sansita } from "next/font/google";
 import "./globals.css";
 import { getRole } from "@/lib/role.server";
 import { RoleProvider } from "@/components/role/RoleProvider";
 import { RolePicker } from "@/components/role/RolePicker";
 import { TabBar } from "@/components/nav/TabBar";
 
-const bagel = Bagel_Fat_One({ subsets: ["latin"], variable: "--font-bagel", display: "swap", weight: "400" });
+const sansita = Sansita({ subsets: ["latin"], variable: "--font-sansita", display: "swap", weight: "800" });
 const onest = Onest({ subsets: ["latin"], variable: "--font-onest", display: "swap", weight: "variable" });
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1f3fc4",
+  themeColor: "#d3a868",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -36,10 +36,10 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${bagel.variable} ${onest.variable} h-full antialiased`}
+      className={`${sansita.variable} ${onest.variable} h-full antialiased`}
     >
       <body className="min-h-full selection:bg-yolk/60">
-        {/* The iPhone clock is white on whatever scrolls under it, so keep it on the enamel blue. */}
+        {/* The iPhone clock is white on whatever scrolls under it, so keep it on the leaf green. */}
         <div aria-hidden className="fixed inset-x-0 top-0 z-[35] h-[env(safe-area-inset-top)] bg-brand print:hidden" />
         <RoleProvider role={role}>
           {/* bottom padding clears the tab bar + home indicator */}

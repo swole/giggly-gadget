@@ -12,7 +12,7 @@ export function PersonButton() {
   return (
     <button
       onClick={() => window.dispatchEvent(new Event(OPEN_PERSON))}
-      className="icon-btn btn-glass text-base font-bold"
+      className="icon-btn btn-weave text-base font-bold"
       aria-label={`Signed in as ${ROLE_LABEL[role]}. Switch person.`}
     >
       {ROLE_LABEL[role][0]}

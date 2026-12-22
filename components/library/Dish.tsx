@@ -36,7 +36,7 @@ export function DishPlate({ r, planner, eager = false, shelf }: { r: LibraryReci
       <Link href={`/recipes/${r.id}`} className="group block rounded-3xl text-center" transitionTypes={["dish"]}>
         <span className="relative mx-auto block w-full max-w-[11rem] transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-[0.97]">
           {shelf ? plate : <ViewTransition name={`dish-${r.id}`} share="dish" default="none">{plate}</ViewTransition>}
-          {planner && <DishStatus r={r} className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/3 shadow-[0_2px_6px_rgb(16_27_75/0.2)]" />}
+          {planner && <DishStatus r={r} className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/3 shadow-[0_2px_6px_rgb(42_36_18/0.2)]" />}
         </span>
         <span className="mt-3.5 line-clamp-2 text-[15px] font-semibold leading-[1.25] text-ink">{r.title}</span>
         <span className="mt-1 flex items-center justify-center gap-2 text-[13px] text-muted">

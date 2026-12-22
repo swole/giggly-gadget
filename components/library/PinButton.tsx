@@ -48,7 +48,7 @@ export function PinButton({
       aria-label={on ? `Unpin ${title}` : `Pin ${title} to try`}
       className={`icon-btn ${className}`}
     >
-      <span className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${on ? "bg-yolk text-ink" : "bg-card/95 text-faint shadow-[0_1px_4px_rgb(16_27_75/0.2)] hover:text-brand"}`}>
+      <span className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${on ? "bg-yolk text-ink" : "bg-card/95 text-faint shadow-[0_1px_4px_rgb(42_36_18/0.2)] hover:text-brand"}`}>
         <PinIcon size={17} />
       </span>
     </button>

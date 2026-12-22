@@ -5,7 +5,7 @@ import type { RecipeStatus } from "@/lib/library/status";
 import { plateSrc } from "@/lib/images";
 import { BowlIcon } from "@/components/icons";
 
-/** A dish on enamel. The rim carries the status; callers always say it in words nearby too. */
+/** A dish on its plate. The rim carries the status; callers always say it in words nearby too. */
 export function Plate({
   src,
   status,

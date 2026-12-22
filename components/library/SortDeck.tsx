@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plate } from "@/components/ui/Plate";
-import { EggEdge } from "@/components/ui/PageHead";
+import { LeafEdge } from "@/components/ui/PageHead";
 import { Yolk } from "@/components/ui/Yolk";
 import { CheckIcon, ChevronLeftIcon, PinIcon, UndoIcon, XIcon } from "@/components/icons";
 import { factFor } from "@/lib/library/facts";
@@ -118,28 +118,28 @@ export function SortDeck({ cards, fetchedAt }: { cards: DeckCard[]; fetchedAt: n
 
   return (
     <main className="flex min-h-[calc(100dvh-1px)] flex-col">
-      <header className="enamel relative pb-9 pt-[calc(env(safe-area-inset-top)+0.75rem)] text-white">
+      <header className="weave weave-calm relative pb-9 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
         <div className="mx-auto flex max-w-md items-center gap-3 px-4">
-          <Link href="/recipes?show=try" className="icon-btn btn-glass" aria-label="Back to recipes">
+          <Link href="/recipes?show=try" className="icon-btn btn-weave" aria-label="Back to recipes">
             <ChevronLeftIcon size={24} />
           </Link>
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-2xl leading-tight">Keep or not?</h1>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done.length} aria-label="Dishes sorted">
-              <div className="h-full rounded-full bg-yolk transition-[width] duration-300" style={{ width: `${total ? (done.length / total) * 100 : 100}%` }} />
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-card/70" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done.length} aria-label="Dishes sorted">
+              <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${total ? (done.length / total) * 100 : 100}%` }} />
             </div>
           </div>
           <span className="shrink-0 text-sm font-medium tabular-nums">
             {Math.min(done.length + 1, total)} of {total}
           </span>
         </div>
-        <EggEdge />
+        <LeafEdge />
       </header>
 
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {deck && !card ? (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <Yolk mood={total ? "laugh" : "happy"} size={120} wobble="once" className="drop-shadow-[0_10px_14px_rgb(16_27_75/0.18)]" />
+            <Yolk mood={total ? "laugh" : "happy"} size={120} wobble="once" className="drop-shadow-[0_10px_14px_rgb(42_36_18/0.18)]" />
             <p className="font-display mt-4 text-3xl leading-tight text-ink">{total ? "All sorted." : "Nothing to sort."}</p>
             {done.length > 0 && (
               <p className="mt-2 text-body">

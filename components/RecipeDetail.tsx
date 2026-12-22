@@ -22,7 +22,7 @@ import { useFact } from "@/components/library/facts";
 import { DeleteRecipe } from "@/components/library/DeleteRecipe";
 import { PinButton } from "@/components/library/PinButton";
 import { CookNote } from "@/components/kitchen/CookNote";
-import { EggEdge } from "@/components/ui/PageHead";
+import { LeafEdge } from "@/components/ui/PageHead";
 import { Plate } from "@/components/ui/Plate";
 import { ChevronLeftIcon, ChevronRightIcon, LinkIcon, PlayIcon, SkilletIcon } from "@/components/icons";
 import { ScaleControl } from "./ScaleControl";
@@ -81,9 +81,9 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
 
   return (
     <main className="pb-10">
-      <header className="enamel relative h-[calc(13rem+env(safe-area-inset-top))] pt-[calc(env(safe-area-inset-top)+0.75rem)] text-white">
+      <header className="weave relative h-[calc(13rem+env(safe-area-inset-top))] pt-[calc(env(safe-area-inset-top)+0.75rem)]">
         <div className="relative z-10 mx-auto flex max-w-3xl items-center justify-between px-4 sm:px-6">
-          <button onClick={back} className="icon-btn btn-glass" aria-label="Back">
+          <button onClick={back} className="icon-btn btn-weave" aria-label="Back">
             <ChevronLeftIcon size={24} />
           </button>
           <div className="flex items-center gap-2">
@@ -91,7 +91,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
             <PinButton id={recipe.id} title={recipe.title} initial={recipe.want_to_try} fetchedAt={fetchedAt} variant="button" className="btn-sm !min-h-11" />
           </div>
         </div>
-        <EggEdge />
+        <LeafEdge />
       </header>
 
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
@@ -100,7 +100,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
             // The photo is the video's own thumbnail, so it is also the play button.
             <a href={recipe.source_url} target="_blank" rel="noopener noreferrer" className="group block rounded-full" aria-label={`Watch the video for ${recipe.title}`}>
               {plate}
-              <span className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-yolk pl-0.5 text-ink shadow-[0_4px_14px_rgb(16_27_75/0.4)] transition-transform group-hover:scale-105 group-active:scale-95">
+              <span className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-yolk pl-0.5 text-ink shadow-[0_4px_14px_rgb(42_36_18/0.4)] transition-transform group-hover:scale-105 group-active:scale-95">
                 <PlayIcon size={30} />
               </span>
             </a>

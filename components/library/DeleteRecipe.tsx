@@ -38,7 +38,7 @@ export function DeleteRecipe({ id, title, imageUrl, stats, onGone }: { id: strin
   const ahead = stats.times - stats.eaten;
   return (
     <>
-      <button onClick={() => setStep("ask")} className="icon-btn btn-glass" aria-label={`Delete ${title}`}>
+      <button onClick={() => setStep("ask")} className="icon-btn btn-weave" aria-label={`Delete ${title}`}>
         <TrashIcon size={20} />
       </button>
       {step !== "closed" && (

@@ -355,13 +355,13 @@ export function GroceryList({
         title="Shopping"
         sub={live === "reconnecting" ? "Reconnecting" : totalCount === 0 ? "Nothing on the list yet." : allBought ? "All bought." : `${checkedCount} of ${totalCount} bought`}
         aside={
-          <Link href="/cards" prefetch className="icon-btn btn-glass" aria-label="Loyalty cards">
+          <Link href="/cards" prefetch className="icon-btn btn-weave" aria-label="Loyalty cards">
             <CardsIcon size={22} />
           </Link>
         }
       >
         <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center justify-between rounded-[var(--radius-btn)] bg-white/16">
+          <div className="flex min-w-0 flex-1 items-center justify-between weave-bar rounded-[var(--radius-btn)]">
             <Link href={`/grocery?week=${addDays(week, -7)}`} className="icon-btn hover:bg-white/15" aria-label="Week before">
               <ChevronLeftIcon size={22} />
             </Link>
@@ -370,13 +370,13 @@ export function GroceryList({
               <ChevronRightIcon size={22} />
             </Link>
           </div>
-          <button onClick={() => setMore(true)} className="icon-btn btn-glass" aria-label="More for this list">
+          <button onClick={() => setMore(true)} className="icon-btn btn-weave" aria-label="More for this list">
             <DotsIcon size={22} />
           </button>
         </div>
         {totalCount > 0 && (
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-label="Bought" aria-valuemin={0} aria-valuemax={totalCount} aria-valuenow={checkedCount}>
-            <div className="h-full rounded-full bg-yolk transition-[width] duration-500" style={{ width: `${(checkedCount / totalCount) * 100}%` }} />
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-card/70" role="progressbar" aria-label="Bought" aria-valuemin={0} aria-valuemax={totalCount} aria-valuenow={checkedCount}>
+            <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${(checkedCount / totalCount) * 100}%` }} />
           </div>
         )}
       </PageHead>
@@ -748,7 +748,7 @@ function GroceryRowItem({ row, justTicked, onToggle, onMenu }: { row: GroceryRow
         <span
           aria-hidden
           className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[0.6rem] transition-colors ${
-            row.checked ? `bg-leaf text-white ${justTicked ? "animate-tick-in" : ""}` : "text-transparent shadow-[inset_0_0_0_2px_#7588cc]"
+            row.checked ? `bg-leaf text-white ${justTicked ? "animate-tick-in" : ""}` : "text-transparent shadow-[inset_0_0_0_2px_var(--color-box)]"
           }`}
         >
           <CheckIcon size={18} />

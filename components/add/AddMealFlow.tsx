@@ -204,7 +204,7 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
 
         {stage === "extracting" && (
           <div className="flex flex-col items-center px-6 py-14 text-center" aria-live="polite">
-            <Yolk mood="wow" size={120} wobble="loop" className="drop-shadow-[0_10px_14px_rgb(16_27_75/0.18)]" />
+            <Yolk mood="wow" size={120} wobble="loop" className="drop-shadow-[0_10px_14px_rgb(42_36_18/0.18)]" />
             <p className="font-display mt-5 text-2xl text-ink">
               {reading === "photo" ? "Reading the photo" : video?.platform === "youtube" ? "Going through the video" : video?.platform === "tiktok" ? "Reading the caption" : "Reading the recipe"}
             </p>

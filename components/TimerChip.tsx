@@ -8,7 +8,7 @@ export function TimerChip({ seconds, label, onStart }: { seconds: number; label:
     <button
       onClick={() => onStart(seconds, label)}
       aria-label={`Start a timer: ${label}`}
-      className="mx-0.5 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-yolk px-2.5 py-0.5 align-baseline font-semibold text-ink shadow-[0_2px_0_#d99a00] active:translate-y-0.5 active:shadow-none"
+      className="mx-0.5 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-yolk px-2.5 py-0.5 align-baseline font-semibold text-ink shadow-[0_2px_0_var(--color-yolk-lip)] active:translate-y-0.5 active:shadow-none"
     >
       <ClockIcon size={20} />
       {label}

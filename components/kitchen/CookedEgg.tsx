@@ -72,11 +72,11 @@ export function CookedEgg({
     <span className="flex w-16 shrink-0 flex-col items-center text-center">
       <button onClick={() => void save(!cooked)} aria-pressed={cooked} aria-label={`${title}: cooked`} className="flex h-14 w-14 items-center justify-center rounded-2xl transition-transform active:scale-90">
         <svg width="50" height="50" viewBox="-6 -6 132 132" aria-hidden className={cooked ? "giggle" : ""}>
-          <path d={EGG_WHITE} fill={cooked ? "#fff" : "var(--color-page)"} stroke={cooked ? "#d9e1f3" : "#8ea2de"} strokeWidth={cooked ? 5 : 6} strokeDasharray={cooked ? undefined : "14 9"} strokeLinecap="round" />
+          <path d={EGG_WHITE} fill={cooked ? "#fff" : "var(--color-page)"} stroke={cooked ? "var(--color-line)" : "var(--color-rim)"} strokeWidth={cooked ? 5 : 6} strokeDasharray={cooked ? undefined : "14 9"} strokeLinecap="round" />
           {cooked && (
             <g>
-              <circle cx="60" cy="59" r="29" fill="#ffc22e" />
-              <path d="m47 60 9 9 18-20" stroke="#101b4b" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              <circle cx="60" cy="59" r="29" fill="var(--color-egg)" />
+              <path d="m47 60 9 9 18-20" stroke="var(--color-ink)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
             </g>
           )}
         </svg>

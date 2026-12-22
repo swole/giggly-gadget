@@ -47,7 +47,7 @@ export function CardsScreen() {
         title="Cards"
         sub="Tap one at the till."
         aside={
-          <button onClick={() => setEditing((v) => !v)} aria-pressed={editing} className="btn btn-glass">
+          <button onClick={() => setEditing((v) => !v)} aria-pressed={editing} className="btn btn-weave">
             {editing ? "Done" : "Edit"}
           </button>
         }
@@ -111,7 +111,7 @@ function Remove({ label, name, onRemove }: { label: string; name: string; onRemo
   );
 }
 
-const ACCENTS = ["#1f3fc4", "#1b7a4b", "#c23b22", "#8a5a00", "#5b2a86", "#101b4b"];
+const ACCENTS = ["#2d6431", "#1f3fc4", "#c23b22", "#8a5a00", "#5b2a86", "#2a2412"];
 
 function AddCardSheet({ onAdd, onClose }: { onAdd: (input: Parameters<typeof newCard>[0]) => void; onClose: () => void }) {
   const [name, setName] = useState("");

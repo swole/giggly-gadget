@@ -10,7 +10,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   }, [error]);
   return (
     <main className="mx-auto max-w-md px-6 pt-20 text-center">
-      <Yolk mood="wow" size={120} className="mx-auto drop-shadow-[0_10px_14px_rgb(16_27_75/0.18)]" />
+      <Yolk mood="wow" size={120} className="mx-auto drop-shadow-[0_10px_14px_rgb(42_36_18/0.18)]" />
       <h1 className="font-display mt-4 text-3xl text-ink">That boiled over.</h1>
       <p className="mt-2 text-[15px] text-muted">This screen did not load. Trying again usually fixes it.</p>
       <div className="mt-6 flex items-center justify-center gap-3">

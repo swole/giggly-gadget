@@ -195,9 +195,9 @@ function Eggs({ done, total }: { done: number; total: number }) {
             <path
               d={EGG_WHITE}
               fill="#fff"
-              fillOpacity={i < done ? 1 : 0.28}
+              fillOpacity={i < done ? 1 : 0.75}
             />
-            {i < done && <circle cx="60" cy="59" r="28" fill="#ffc22e" className="animate-tick-in origin-center" />}
+            {i < done && <circle cx="60" cy="59" r="28" fill="var(--color-egg)" className="animate-tick-in origin-center" />}
           </svg>
         ))}
       </span>

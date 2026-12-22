@@ -29,7 +29,7 @@ export function ScaleControl({ baseServings, mode, onChange }: Props) {
                 onChange({ kind: "eaters", eaters: e });
                 setOpen(false);
               }}
-              className={`min-h-11 flex-1 rounded-xl px-1 text-sm transition-colors ${on ? "bg-card font-semibold text-ink shadow-[0_1px_3px_rgb(16_27_75/0.18)]" : "font-medium text-muted"}`}
+              className={`min-h-11 flex-1 rounded-xl px-1 text-sm transition-colors ${on ? "bg-card font-semibold text-ink shadow-[0_1px_3px_rgb(42_36_18/0.18)]" : "font-medium text-muted"}`}
             >
               {EATERS_LABEL[e]}
             </button>

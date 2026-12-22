@@ -208,10 +208,10 @@ export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId,
 
   if (done)
     return (
-      <main className="enamel flex min-h-dvh flex-col items-center justify-center px-6 text-center text-white">
-        <Yolk mood="laugh" size={168} wobble="once" className="drop-shadow-[0_18px_24px_rgb(9_18_64/0.45)]" />
+      <main className="weave weave-calm flex min-h-dvh flex-col items-center justify-center px-6 text-center">
+        <Yolk mood="laugh" size={168} wobble="once" className="drop-shadow-[0_18px_24px_rgb(42_29_12/0.45)]" />
         <h1 className="font-display mt-6 text-4xl">Cooked!</h1>
-        <p className="mt-2 max-w-xs text-lg text-white/85">{recipe.title}</p>
+        <p className="mt-2 max-w-xs text-lg text-weave-soft">{recipe.title}</p>
         {planner && (
           <div className="mt-6 rounded-3xl bg-card px-6 py-4 text-ink">
             <p className="text-base font-semibold">How was it?</p>
@@ -230,7 +230,7 @@ export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId,
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="enamel sticky top-0 z-30 px-2 pb-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] text-white">
+      <header className="weave weave-calm sticky top-0 z-30 px-2 pb-3 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
         <div className="mx-auto flex max-w-3xl items-center gap-1">
           <Link
             href={back}
@@ -241,7 +241,7 @@ export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId,
               e.preventDefault();
               router.back();
             }}
-            className="icon-btn hover:bg-white/15"
+            className="icon-btn hover:bg-weave-ink/10"
             aria-label="Stop cooking"
           >
             <XIcon size={24} />
@@ -253,7 +253,7 @@ export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId,
         </div>
         <div className="mx-auto mt-1.5 flex max-w-3xl gap-1 px-2" aria-hidden>
           {steps.map((_, i) => (
-            <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i < step ? "bg-yolk" : "bg-white/25"}`} />
+            <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i < step ? "bg-brand" : "bg-card/70"}`} />
           ))}
         </div>
       </header>

@@ -55,7 +55,7 @@ export function WeekView({
   return (
     <main>
       <PageHead title={title} sub={status === "reconnecting" ? "Reconnecting" : notes > 0 ? `${notes} ${notes === 1 ? "note" : "notes"} to read, in yellow.` : "What to cook, day by day."}>
-        <div className="flex items-center justify-between rounded-[var(--radius-btn)] bg-white/16">
+        <div className="flex items-center justify-between weave-bar rounded-[var(--radius-btn)]">
           <Link href={`/week?week=${addDays(weekOf, -7)}`} className="icon-btn hover:bg-white/15" aria-label="Week before">
             <ChevronLeftIcon size={22} />
           </Link>
