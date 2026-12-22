@@ -8,13 +8,13 @@ import { scheduleGroceryRebuild } from "@/lib/grocery/auto-build";
 import { expiringImage } from "@/lib/images";
 import { retireRecipe } from "@/lib/library/remove";
 import { planStats, type PlanEntry } from "@/lib/library/status";
-import { spokenDay, todayInTz } from "@/lib/week";
+import { todayInTz } from "@/lib/week";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Short enough that a Notion that hangs still leaves time to take the request back. */
+/** Short enough that a Notion that hangs still leaves time to ask what became of the request. */
 const NOTION_MS = 15_000;
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -23,7 +23,8 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * keeps it 30 days) and the row leaves the app. Meals already had keep the dish's name;
  * meals still to come leave the plan.
  * Refused when more is at stake than the person was told: `ahead` is how many coming meals
- * the sheet named, `untried=1` (the sorting deck) is a dish shown as never planned.
+ * the sheet named (the refusal says how many there are now), `untried=1` (the sorting deck)
+ * is a dish shown as never planned.
  */
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const denied = plannerGate(req);
@@ -51,22 +52,23 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
   } else {
     const s = planStats(meals, today)[id];
     const told = Number(req.nextUrl.searchParams.get("ahead") ?? 0) || 0;
-    if (s?.next && s.times - s.eaten > told) return NextResponse.json({ error: `It is on the plan ${spokenDay(s.next, today)} now. Open it again to delete it.` }, { status: 409 });
+    const ahead = s ? s.times - s.eaten : 0;
+    if (s?.next && ahead > told) return NextResponse.json({ error: "It has been planned since you opened this page. Check what goes with it, then delete it.", ahead, next: s.next }, { status: 409 });
   }
 
   // Notion first: it is the source of truth, and if this stops halfway the next sync finds
   // the page in the trash and finishes the same way (lib/notion-sync.ts).
   const notion = notionClient(NOTION_MS);
-  const takeBack = () => notion.pages.update({ page_id: id, in_trash: false }).catch(() => {});
   try {
     await notion.pages.update({ page_id: id, in_trash: true });
   } catch (e) {
-    await takeBack(); // no answer in time can still mean it was done
-    return NextResponse.json({ error: `Notion refused: ${why(e)}` }, { status: 502 });
+    // In the trash already (by hand, or the same delete sent twice), or done with the answer lost.
+    const page = await notion.pages.retrieve({ page_id: id }).catch(() => null);
+    if (!page || !("in_trash" in page) || !page.in_trash) return NextResponse.json({ error: `Notion refused: ${why(e)}` }, { status: 502 });
   }
   const { weeks, error } = await retireRecipe(supa, recipe, today);
   if (error) {
-    await takeBack();
+    await notion.pages.update({ page_id: id, in_trash: false }).catch(() => {});
     return NextResponse.json({ error }, { status: 500 });
   }
   bustRecipes();

@@ -4,7 +4,6 @@
 // and it lands on the plan. Two taps for the common case (the dish's own mealtime is preselected).
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SLOTS, SLOT_LABEL, type Slot } from "@/lib/plan/types";
 import { EATERS, EATERS_LABEL, type Eaters } from "@/lib/portions";
@@ -23,7 +22,6 @@ export function defaultSlot(mealType: string | null | undefined): Slot {
 export function PlanThisButton({ recipeId, mealType, title, nudge = false, className = "" }: { recipeId: string; mealType: string | null | undefined; title: string; nudge?: boolean; className?: string }) {
   const [open, setOpen] = useState(nudge);
   const [done, setDone] = useState<{ label: string; day: string } | null>(null);
-  const router = useRouter();
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={`btn btn-primary ${className}`}>
@@ -47,7 +45,6 @@ export function PlanThisButton({ recipeId, mealType, title, nudge = false, class
           onPlanned={(label, day) => {
             setDone({ label, day });
             setOpen(false);
-            router.refresh(); // the page counts its meals, and says which ones go when it is deleted
           }}
         />
       )}

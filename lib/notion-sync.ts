@@ -107,6 +107,8 @@ export type SyncResult = {
   lint: string[];
 };
 
+const bare = (id?: string) => (id ?? "").replace(/-/g, "").toLowerCase();
+
 export async function syncRecipesFromNotion(options: { force?: boolean } = {}): Promise<SyncResult> {
   const notion = notionClient();
   const supa = supabaseAdmin();
@@ -114,7 +116,6 @@ export async function syncRecipesFromNotion(options: { force?: boolean } = {}): 
   const force = options.force === true;
   const seen = new Set<string>();
   const startedAt = Date.now();
-  const weeks = new Set<string>();
   /** Out of the app, with past meals keeping the name. True when the row went. */
   const retire = async (id: string): Promise<boolean> => {
     const { data, error } = await supa.from("recipes").select("id, title, synced_at").eq("id", id).maybeSingle();
@@ -124,8 +125,19 @@ export async function syncRecipesFromNotion(options: { force?: boolean } = {}): 
     if (!row || (row.synced_at && Date.parse(row.synced_at) >= startedAt)) return false;
     const gone = await retireRecipe(supa, row, todayInTz());
     if (gone.error) result.errors.push({ recipe: `cleanup ${row.title}`, error: gone.error });
-    gone.weeks.forEach((w) => weeks.add(w));
+    scheduleGroceryRebuild(...gone.weeks); // now, in case the walk stops halfway
     return !gone.error;
+  };
+  /** A walk can miss a page that was edited or brought back while it ran, so Notion is asked about each one before its row goes. */
+  const reallyGone = async (id: string): Promise<boolean> => {
+    try {
+      const page = (await notion.pages.retrieve({ page_id: id })) as { in_trash?: boolean; parent?: { data_source_id?: string } };
+      return page.in_trash === true || bare(page.parent?.data_source_id) !== bare(NOTION_RECIPES_DATA_SOURCE_ID);
+    } catch (e) {
+      if ((e as { code?: string }).code === "object_not_found") return true;
+      result.errors.push({ recipe: `cleanup ${id}`, error: e instanceof Error ? e.message : String(e) });
+      return false;
+    }
   };
 
   // 1. Load current sync state from Supabase (notion_updated_at + image_url per recipe)
@@ -223,14 +235,13 @@ export async function syncRecipesFromNotion(options: { force?: boolean } = {}): 
     const stale = Array.from(existingMap.keys()).filter((id) => !seen.has(id));
     if (stale.length > 0 && stale.length <= Math.max(10, Math.floor(result.total * 0.2))) {
       let removed = 0;
-      for (const id of stale) if (await retire(id)) removed++;
+      for (const id of stale) if ((await reallyGone(id)) && (await retire(id))) removed++;
       result.removed = removed;
     } else if (stale.length > 0) {
       result.errors.push({ recipe: "stale cleanup", error: `${stale.length} rows missing from Notion — too many to auto-delete, check the data source` });
     }
   }
 
-  scheduleGroceryRebuild(...weeks);
   return result;
 }
 
@@ -322,7 +333,7 @@ async function upsertNotionPage(
 
 /**
  * Sync a single page by id (used right after the app creates a recipe in Notion).
- * Reference pages are removed from Supabase, matching the full sync.
+ * Reference pages leave the app the way the full sync takes them out: past meals keep the name.
  */
 export async function syncRecipePage(pageId: string): Promise<{ ok: boolean; error?: string }> {
   try {
@@ -330,7 +341,13 @@ export async function syncRecipePage(pageId: string): Promise<{ ok: boolean; err
     const supa = supabaseAdmin();
     const page = (await notion.pages.retrieve({ page_id: pageId })) as unknown as NotionPageLite;
     if (getSelect(page.properties ?? {}, "Source") === "Reference") {
-      await supa.from("recipes").delete().eq("id", pageId);
+      const { data, error } = await supa.from("recipes").select("id, title").eq("id", pageId).maybeSingle();
+      if (error) throw error;
+      if (data) {
+        const gone = await retireRecipe(supa, data as { id: string; title: string }, todayInTz());
+        if (gone.error) throw new Error(gone.error);
+        scheduleGroceryRebuild(...gone.weeks);
+      }
       return { ok: true };
     }
     const { data: existing, error: readErr } = await supa.from("recipes").select("notion_updated_at, image_url, last_made").eq("id", pageId).maybeSingle();

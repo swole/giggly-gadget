@@ -145,7 +145,8 @@ export function WeekPlanner({
   const [justRolled, setJustRolled] = useState<Set<number>>(new Set());
   const { toast, show } = useToast();
 
-  const byId = useMemo(() => Object.fromEntries(recipes.map((r) => [r.id, r])) as Record<string, LibraryRecipe>, [recipes]);
+  // Names the meals, so a dish deleted on this phone stays in until the plan has been read again.
+  const byId = useMemo(() => Object.fromEntries([...fromServer, ...recipes].map((r) => [r.id, r])) as Record<string, LibraryRecipe>, [fromServer, recipes]);
   useMissingRecipes(meals, byId);
   const travelOf = (m: PlannedMeal) => mealTravel(m, trips, withLeftovers.has(m.id));
   const say = (text: string, ...actions: ToastAction[]) => show({ text, actions });

@@ -35,6 +35,8 @@ export function fakeSupabase(tables: Record<string, Row[]>, failing: Partial<Rec
       const q = {
         select: () => q,
         insert: (r: Row | Row[]) => ((action = { kind: "insert", rows: Array.isArray(r) ? r : [r] }), q),
+        /** Only as { onConflict: "id", ignoreDuplicates: true }: rows already there are left alone. */
+        upsert: (r: Row[]) => ((action = { kind: "insert", rows: r.filter((x) => !rows.some((y) => y.id === x.id)) }), q),
         update: (patch: Row) => ((action = { kind: "update", patch }), q),
         delete: () => ((action = { kind: "delete" }), q),
         eq: (k: string, v: unknown) => (tests.push((r) => r[k] === v), q),

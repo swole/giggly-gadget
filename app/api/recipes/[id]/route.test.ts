@@ -3,9 +3,10 @@ import { fakeSupabase } from "@/lib/test/fake-supabase";
 
 let db: ReturnType<typeof fakeSupabase>;
 const update = jest.fn(async () => ({}));
+const retrieve = jest.fn(async () => ({ in_trash: false }));
 jest.mock("@/lib/supabase/server", () => ({ supabaseAdmin: () => db }));
 jest.mock("@/lib/cache-tags", () => ({ bustPlan: jest.fn(), bustRecipes: jest.fn() }));
-jest.mock("@/lib/notion", () => ({ notionClient: () => ({ pages: { update } }) }));
+jest.mock("@/lib/notion", () => ({ notionClient: () => ({ pages: { update, retrieve } }) }));
 const sync = jest.fn(async (id: string) => {
   // The page comes back from Notion as a fresh row: no photo, no history.
   db.from("recipes").insert({ id, title: "Laksa", image_url: null, last_made: null }).then(() => {});
@@ -31,6 +32,7 @@ const house = (more: Record<string, Rows> = {}) => {
 
 beforeEach(() => {
   update.mockReset().mockResolvedValue({});
+  retrieve.mockReset().mockResolvedValue({ in_trash: false });
   sync.mockClear();
   rebuild.mockClear();
 });
@@ -84,7 +86,7 @@ describe("deleting a recipe", () => {
     const t = house({ planned_meals: [meal(1, -9), meal(2, 1), meal(3, 2, { leftover_of: 2 }), meal(4, 4)] });
     const res = await del("johnny", "?ahead=1");
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toMatch(/^It is on the plan tomorrow now/);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/planned since/), ahead: 2, next: addDays(today, 1) });
     expect((await del()).status).toBe(409); // a sheet that named none
     expect(update).not.toHaveBeenCalled();
     expect(t.planned_meals).toHaveLength(4);
@@ -103,9 +105,22 @@ describe("deleting a recipe", () => {
     const t = house({ planned_meals: meals.map((m) => ({ ...m })) });
     update.mockRejectedValueOnce(new Error("no answer in time"));
     expect((await del("johnny", "?ahead=1")).status).toBe(502);
-    expect(update).toHaveBeenLastCalledWith({ page_id: ID, in_trash: false }); // it may have been done all the same
+    update.mockRejectedValueOnce(new Error("no answer in time"));
+    retrieve.mockRejectedValueOnce(new Error("nor now"));
+    expect((await del("johnny", "?ahead=1")).status).toBe(502);
+    expect(update).toHaveBeenCalledTimes(2);
     expect(t.recipes).toHaveLength(1);
     expect(t.planned_meals.map((m) => [m.id, m.recipe_id])).toEqual([[1, ID], [2, ID]]);
+  });
+
+  test("a page already in the trash is no reason to stop", async () => {
+    const t = house({ planned_meals: [meal(1, -9)] });
+    update.mockRejectedValueOnce(new Error("Can't edit a page that is in the trash"));
+    retrieve.mockResolvedValueOnce({ in_trash: true });
+    expect((await del()).status).toBe(200);
+    expect(t.recipes).toHaveLength(0);
+    expect(t.planned_meals[0]).toMatchObject({ recipe_id: null, custom_text: "Laksa" });
+    expect(update).toHaveBeenCalledTimes(1); // and it is never taken back out
   });
 
   test("a row that will not go is put back whole, Notion page included", async () => {

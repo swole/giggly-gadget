@@ -42,7 +42,9 @@ export function useFact(id: string, fetchedAt: number): Fact | null {
 
 const OFFLINE = "No connection. Try again.";
 
-async function send(url: string, method: string, body?: unknown): Promise<string | null> {
+type Answer = { error: string | null; said: Record<string, unknown> };
+
+async function ask(url: string, method: string, body?: unknown): Promise<Answer> {
   try {
     const res = await fetch(url, {
       method,
@@ -50,12 +52,21 @@ async function send(url: string, method: string, body?: unknown): Promise<string
       body: body === undefined ? undefined : JSON.stringify(body),
       keepalive: method === "DELETE", // may be the last thing sent as the app is closed
     });
-    if (res.ok) return null;
-    const j = (await res.json().catch(() => ({}))) as { error?: string };
-    return j.error ?? "That did not save. Try again.";
+    const said = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { said, error: res.ok ? null : typeof said.error === "string" ? said.error : "That did not save. Try again." };
   } catch {
-    return OFFLINE;
+    return { said: {}, error: OFFLINE };
   }
+}
+
+const send = async (url: string, method: string, body?: unknown): Promise<string | null> => (await ask(url, method, body)).error;
+
+/** The answer may be all that was lost. Deleting twice is safe, and settles which it was. */
+async function askToDelete(url: string): Promise<Answer> {
+  const first = await ask(url, "DELETE");
+  if (first.error !== OFFLINE) return first;
+  await new Promise((r) => setTimeout(r, 1500));
+  return ask(url, "DELETE");
 }
 
 /** Each of these shows at once, saves behind, and puts things back with a reason if the save fails.
@@ -70,28 +81,29 @@ export function rateRecipe(id: string, value: number | null, before: number | nu
   return saveLatest(`rate:${id}`, value, before, (v) => send(`/api/recipes/${id}/rating`, "POST", { value: v ?? 0 }), (v) => setFact(id, { rating: v }));
 }
 
-/** Gone from every list on this phone, whatever a page fetched in the meantime says, until the server has answered. */
-export const hideRecipe = (id: string) => setFact(id, { removed: true }, Infinity);
-export const showRecipe = (id: string) => setFact(id, { removed: false });
+/** Meals still to come of one dish. */
+export type Coming = { ahead: number; next: string | null };
 
-/** `untriedOnly` refuses a dish that turns out to have been planned: for a list that shows no dates.
- *  `ahead` refuses one with more meals coming than the person was told about. */
-export async function removeRecipe(id: string, { untriedOnly = false, ahead = 0 } = {}): Promise<string | null> {
-  hideRecipe(id);
-  const url = `/api/recipes/${id}?${untriedOnly ? "untried=1" : `ahead=${ahead}`}`;
-  let err = await send(url, "DELETE");
-  if (err === OFFLINE) {
-    // The answer may be all that was lost. Asking twice is safe, and settles which it was.
-    await new Promise((r) => setTimeout(r, 1500));
-    err = await send(url, "DELETE");
-  }
-  setFact(id, { removed: !err });
-  return err;
+/** From the recipe's own page: nothing changes until the server has answered. `ahead` is how many
+ *  coming meals the person was told about; with more by now it is refused, and `coming` says what there is. */
+export async function deleteRecipe(id: string, ahead: number): Promise<{ error: string | null; coming?: Coming }> {
+  const { error, said } = await askToDelete(`/api/recipes/${id}?ahead=${ahead}`);
+  if (!error) setFact(id, { removed: true });
+  return typeof said.ahead === "number" ? { error, coming: { ahead: said.ahead, next: typeof said.next === "string" ? said.next : null } } : { error };
+}
+
+/** For the sorting deck: gone at once, whatever a page fetched in the meantime says, until the
+ *  server has answered. Refused if the dish turns out to have been planned, since a card shows no dates. */
+export async function removeUntried(id: string): Promise<string | null> {
+  setFact(id, { removed: true }, Infinity);
+  const { error } = await askToDelete(`/api/recipes/${id}?untried=1`);
+  setFact(id, { removed: !error });
+  return error;
 }
 
 /** For the sorting deck, whose dishes were never planned: the page and the photo are all there is to bring back. */
 export async function restoreRecipe(id: string, imageUrl: string | null): Promise<string | null> {
   const err = await send(`/api/recipes/${id}`, "PUT", { image_url: imageUrl });
-  if (!err) showRecipe(id);
+  if (!err) setFact(id, { removed: false });
   return err;
 }

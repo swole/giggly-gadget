@@ -11,7 +11,7 @@ import { LeafEdge } from "@/components/ui/PageHead";
 import { Yolk } from "@/components/ui/Yolk";
 import { CheckIcon, ChevronLeftIcon, PinIcon, UndoIcon, XIcon } from "@/components/icons";
 import { factFor } from "@/lib/library/facts";
-import { pinRecipe, readFacts, removeRecipe, restoreRecipe } from "./facts";
+import { pinRecipe, readFacts, removeUntried, restoreRecipe } from "./facts";
 import { readKept, writeKept } from "./kept";
 
 export type DeckCard = { id: string; title: string; image_url: string | null; about: string; ingredients: string[] };
@@ -57,7 +57,7 @@ export function SortDeck({ cards, fetchedAt }: { cards: DeckCard[]; fetchedAt: n
     window.setTimeout(() => {
       const kept = readKept();
       if (choice === "keep") writeKept(kept.add(c.id));
-      const saving = choice === "no" ? removeRecipe(c.id, { untriedOnly: true }) : choice === "pin" ? pinRecipe(c.id, true) : Promise.resolve(null);
+      const saving = choice === "no" ? removeUntried(c.id) : choice === "pin" ? pinRecipe(c.id, true) : Promise.resolve(null);
       void saving.then((err) => {
         if (!err) return;
         setError(`${c.title}: ${err}`);

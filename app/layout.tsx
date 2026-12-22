@@ -4,7 +4,6 @@ import "./globals.css";
 import { getRole } from "@/lib/role.server";
 import { RoleProvider } from "@/components/role/RoleProvider";
 import { RolePicker } from "@/components/role/RolePicker";
-import { DeleteToast } from "@/components/library/DeleteToast";
 import { TabBar } from "@/components/nav/TabBar";
 
 const sansita = Sansita({ subsets: ["latin"], variable: "--font-sansita", display: "swap", weight: "800" });
@@ -46,7 +45,6 @@ export default async function RootLayout({
           {/* bottom padding clears the tab bar + home indicator */}
           <div className="pb-[calc(5rem+env(safe-area-inset-bottom))] print:pb-0">{children}</div>
           <TabBar />
-          <DeleteToast />
           <RolePicker />
         </RoleProvider>
       </body>
