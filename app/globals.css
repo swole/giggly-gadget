@@ -166,6 +166,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* Green vanishes on ink, and next to a green key on the weave. */
 .on-ink :focus-visible { outline-color: var(--color-yolk); }
 .weave :focus-visible { outline-color: var(--color-weave-ink); }
+.weave .weave-bar :focus-visible { outline-color: var(--color-yolk); }
 .weave .bg-card :focus-visible { outline-color: var(--color-brand); }
 /* Inside a clipped, coloured card: drawn inwards, in the card's own ink. */
 .ring-inside :focus-visible { outline-color: currentcolor; outline-offset: -5px; }

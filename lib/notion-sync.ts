@@ -7,6 +7,9 @@ import { blocksToMarkdown } from "./notion-blocks";
 import { parseIngredients } from "./ingredients/parse";
 import { findRecipeImage } from "./image-search";
 import { expiringImage } from "./images";
+import { retireRecipe } from "@/lib/library/remove";
+import { scheduleGroceryRebuild } from "@/lib/grocery/auto-build";
+import { todayInTz } from "@/lib/week";
 
 type AnyProp = Record<string, unknown>;
 
@@ -110,6 +113,20 @@ export async function syncRecipesFromNotion(options: { force?: boolean } = {}): 
   const result: SyncResult = { total: 0, upserted: 0, skipped: 0, errors: [], lint: [] };
   const force = options.force === true;
   const seen = new Set<string>();
+  const startedAt = Date.now();
+  const weeks = new Set<string>();
+  /** Out of the app, with past meals keeping the name. True when the row went. */
+  const retire = async (id: string): Promise<boolean> => {
+    const { data, error } = await supa.from("recipes").select("id, title, synced_at").eq("id", id).maybeSingle();
+    const row = data as { id: string; title: string; synced_at: string | null } | null;
+    if (error) result.errors.push({ recipe: `cleanup ${id}`, error: error.message });
+    // Written since this run began (Undo in the sorting deck): the row is newer than the walk.
+    if (!row || (row.synced_at && Date.parse(row.synced_at) >= startedAt)) return false;
+    const gone = await retireRecipe(supa, row, todayInTz());
+    if (gone.error) result.errors.push({ recipe: `cleanup ${row.title}`, error: gone.error });
+    gone.weeks.forEach((w) => weeks.add(w));
+    return !gone.error;
+  };
 
   // 1. Load current sync state from Supabase (notion_updated_at + image_url per recipe)
   const { data: existing, error: readErr } = await supa
@@ -154,7 +171,7 @@ export async function syncRecipesFromNotion(options: { force?: boolean } = {}): 
       if (source === "Reference") {
         result.skipped++;
         // Also delete from Supabase if it was previously synced
-        await supa.from("recipes").delete().eq("id", pageId);
+        if (existingMap.has(pageId)) await retire(pageId);
         continue;
       }
 
@@ -205,14 +222,15 @@ export async function syncRecipesFromNotion(options: { force?: boolean } = {}): 
   if (result.total >= 20) {
     const stale = Array.from(existingMap.keys()).filter((id) => !seen.has(id));
     if (stale.length > 0 && stale.length <= Math.max(10, Math.floor(result.total * 0.2))) {
-      const { error } = await supa.from("recipes").delete().in("id", stale);
-      if (error) result.errors.push({ recipe: `stale cleanup (${stale.length})`, error: error.message });
-      else result.removed = stale.length;
+      let removed = 0;
+      for (const id of stale) if (await retire(id)) removed++;
+      result.removed = removed;
     } else if (stale.length > 0) {
       result.errors.push({ recipe: "stale cleanup", error: `${stale.length} rows missing from Notion — too many to auto-delete, check the data source` });
     }
   }
 
+  scheduleGroceryRebuild(...weeks);
   return result;
 }
 

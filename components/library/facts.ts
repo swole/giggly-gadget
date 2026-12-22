@@ -13,8 +13,8 @@ const listeners = new Set<() => void>();
 /** The newest page shown here, by the server's clock. A phone running behind it must still see its own taps. */
 let newestPage = 0;
 
-function setFact(id: string, patch: Fact) {
-  facts = withFact(facts, id, patch, Math.max(Date.now(), newestPage + 1));
+function setFact(id: string, patch: Fact, at = Math.max(Date.now(), newestPage + 1)) {
+  facts = withFact(facts, id, patch, at);
   listeners.forEach((l) => l());
 }
 
@@ -40,21 +40,21 @@ export function useFact(id: string, fetchedAt: number): Fact | null {
   return factFor(useFacts(fetchedAt), id, fetchedAt);
 }
 
-async function send(url: string, method: string, body?: unknown, onOk?: (json: unknown) => void): Promise<string | null> {
+const OFFLINE = "No connection. Try again.";
+
+async function send(url: string, method: string, body?: unknown): Promise<string | null> {
   try {
     const res = await fetch(url, {
       method,
       headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      keepalive: method === "DELETE", // may be the last thing sent as the app is closed
     });
-    if (res.ok) {
-      onOk?.(await res.json().catch(() => null));
-      return null;
-    }
+    if (res.ok) return null;
     const j = (await res.json().catch(() => ({}))) as { error?: string };
     return j.error ?? "That did not save. Try again.";
   } catch {
-    return "No connection. Try again.";
+    return OFFLINE;
   }
 }
 
@@ -70,22 +70,28 @@ export function rateRecipe(id: string, value: number | null, before: number | nu
   return saveLatest(`rate:${id}`, value, before, (v) => send(`/api/recipes/${id}/rating`, "POST", { value: v ?? 0 }), (v) => setFact(id, { rating: v }));
 }
 
-/** What the server needs to put a deleted recipe's meals back, kept until this tab closes. */
-const undoOf = new Map<string, unknown>();
+/** Gone from every list on this phone, whatever a page fetched in the meantime says, until the server has answered. */
+export const hideRecipe = (id: string) => setFact(id, { removed: true }, Infinity);
+export const showRecipe = (id: string) => setFact(id, { removed: false });
 
-/** `untriedOnly` refuses a dish that turns out to have been planned: for a list that shows no dates. */
-export async function removeRecipe(id: string, { untriedOnly = false } = {}): Promise<string | null> {
-  setFact(id, { removed: true });
-  const err = await send(`/api/recipes/${id}${untriedOnly ? "?untried=1" : ""}`, "DELETE", undefined, (json) => {
-    const undo = (json as { undo?: unknown } | null)?.undo;
-    if (undo) undoOf.set(id, undo);
-  });
+/** `untriedOnly` refuses a dish that turns out to have been planned: for a list that shows no dates.
+ *  `ahead` refuses one with more meals coming than the person was told about. */
+export async function removeRecipe(id: string, { untriedOnly = false, ahead = 0 } = {}): Promise<string | null> {
+  hideRecipe(id);
+  const url = `/api/recipes/${id}?${untriedOnly ? "untried=1" : `ahead=${ahead}`}`;
+  let err = await send(url, "DELETE");
+  if (err === OFFLINE) {
+    // The answer may be all that was lost. Asking twice is safe, and settles which it was.
+    await new Promise((r) => setTimeout(r, 1500));
+    err = await send(url, "DELETE");
+  }
   setFact(id, { removed: !err });
   return err;
 }
 
+/** For the sorting deck, whose dishes were never planned: the page and the photo are all there is to bring back. */
 export async function restoreRecipe(id: string, imageUrl: string | null): Promise<string | null> {
-  const err = await send(`/api/recipes/${id}`, "PUT", { image_url: imageUrl, undo: undoOf.get(id) });
-  if (!err) setFact(id, { removed: false });
+  const err = await send(`/api/recipes/${id}`, "PUT", { image_url: imageUrl });
+  if (!err) showRecipe(id);
   return err;
 }

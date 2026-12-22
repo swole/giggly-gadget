@@ -30,6 +30,12 @@ async function phone(role, mocks = []) {
   const page = await ctx.newPage()
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
   await page.setCookie({ name: 'gg_role', value: role, url: BASE })
+  // A delete still waiting when a page closes is sent on the way out, where no mock can catch it.
+  // Its id is spoiled first, so the server can only ever answer "bad id" to one of these.
+  await page.evaluateOnNewDocument(() => {
+    const real = window.fetch
+    window.fetch = (u, o = {}) => (typeof u === 'string' && ['DELETE', 'PUT'].includes(o.method) ? real(u.replace(/^\/api\/recipes\//, '/api/recipes/e2e-'), { ...o, keepalive: false }) : real(u, o))
+  })
   const log = []
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
@@ -322,18 +328,17 @@ const tests = {
     check('Back lights the page it returns to', !!lit?.startsWith('Kitchen'), lit)
     await p.close()
   },
-  async 'recipe page: deleting asks first, and Undo stays up'() {
-    const undo = { kept: [1], meals: [], cooks: [], last_made: null }
+  async 'recipe page: deleting asks first, and waits for Undo before it sends anything'() {
     const sent = []
     let gone = false
-    let asked2 = 0
+    let refuse = false
+    let reads = 0
     const p = await phone('johnny', [
-      ['DELETE', '/api/recipes/', (_, r) => (sent.push(['DELETE', r.url()]), (gone = true), { body: { ok: true, undo }, delay: 300 })],
-      ['PUT', '/api/recipes/', (body) => (sent.push(['PUT', body]), (gone = false), { body: { ok: true }, delay: 300 })],
+      ['DELETE', '/api/recipes/', (_, r) => (sent.push(new URL(r.url()).search), refuse ? { status: 409, body: { error: 'It is on the plan tomorrow now. Open it again to delete it.' }, delay: 300 } : ((gone = true), { body: { ok: true }, delay: 300 }))],
       // The list is asked for again on the way back; a server that deleted the dish would leave it out.
       ['GET', '/api/library', async () => {
         const a = await (await fetch(BASE + '/api/library', { headers: { cookie: 'gg_role=johnny' } })).json()
-        asked2++
+        reads++
         return { body: { ...a, recipes: a.recipes.filter((x) => !gone || !href.endsWith(x.id)) }, delay: 1500 }
       }],
     ])
@@ -346,33 +351,61 @@ const tests = {
       await sleep(800)
     }
     const sheet = () => p.page.evaluate(() => document.querySelector('[role=dialog]')?.innerText ?? '')
+    const toast = () => p.page.evaluate(() => [...document.querySelectorAll('[role=status]')].map((x) => x.innerText).join(' ').replace(/\s+/g, ' ').trim())
+    const listed = () => p.page.waitForFunction(() => location.pathname === '/recipes' && document.querySelector('[role=tab]'), { timeout: 15000 })
     await open()
     await p.tap('Delete ', 'main button')
     await sleep(500)
     const asked = await sheet()
-    check('it asks, and says past weeks keep the name', asked.includes('Delete this recipe?') && asked.includes('Past weeks keep its name') && sent.length === 0, asked.replace(/\s+/g, ' ').slice(0, 200))
+    check('it asks, and says past weeks keep the name', asked.includes('Delete this recipe?') && asked.includes('Past weeks keep its name'), asked.replace(/\s+/g, ' ').slice(0, 200))
     await p.tap('Keep it', '[role=dialog] button')
     await sleep(400)
-    check('Keep it changes nothing', (await sheet()) === '' && sent.length === 0)
+    check('Keep it changes nothing', (await sheet()) === '' && (await toast()) === '')
     await p.tap('Delete ', 'main button')
     await sleep(400)
-    await p.tap('Delete', '[role=dialog] button')
-    await p.tap('Delet', '[role=dialog] button')
-    await sleep(900)
-    check('deleted once', (await sheet()).includes('Recipe deleted') && sent.length === 1, JSON.stringify(sent))
-    await p.tap('Undo', '[role=dialog] button')
-    await sleep(900)
-    check('Undo hands back what the server gave', (await sheet()) === '' && JSON.stringify(sent[1]?.[1]?.undo) === JSON.stringify(undo), JSON.stringify(sent[1]))
-    await p.tap('Delete ', 'main button')
-    await sleep(400)
-    await p.tap('Delete', '[role=dialog] button')
-    await sleep(900)
-    await p.tap('Done', '[role=dialog] button')
-    await p.page.waitForFunction(() => location.pathname === '/recipes' && document.querySelector('[role=tab]'), { timeout: 15000 })
-    await sleep(500)
-    check('Done returns to the list, without the dish', !(await seen()), await p.page.evaluate(() => location.href))
+    await p.page.evaluate(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((x) => x.textContent.trim() === 'Delete'); b.click(); b.click() })
+    await listed()
+    await sleep(700)
+    check('it returns to the list, without the dish, and offers Undo', !(await seen()) && /is deleted\. ?Undo/.test(await toast()), `${await p.page.evaluate(() => location.href)} ${await toast()}`)
     await sleep(3000)
-    check('and it stays away once the list is asked for again', !(await seen()) && asked2 > 0, `${asked2} reads`)
+    check('a list fetched while it waits does not bring it back', !(await seen()) && reads > 0 && sent.length === 0, `${reads} reads, sent ${sent.length}`)
+    await p.tap('Undo', '[role=status] button')
+    await sleep(500)
+    check('Undo brings it back', (await seen()) && (await toast()) === '')
+    await sleep(7500)
+    check('and nothing was ever sent', sent.length === 0, JSON.stringify(sent))
+    refuse = true
+    await open()
+    await p.tap('Delete ', 'main button')
+    await sleep(400)
+    await p.tap('Delete', '[role=dialog] button')
+    await listed()
+    await sleep(8500)
+    check('a refusal says why and the dish is back', (await toast()).includes('was not deleted. It is on the plan tomorrow now.') && (await seen()), await toast())
+    refuse = false
+    await open()
+    await p.tap('Delete ', 'main button')
+    await sleep(400)
+    await p.tap('Delete', '[role=dialog] button')
+    await listed()
+    await p.tab('Grocery')
+    await sleep(1500)
+    check('Undo follows to the next tab', (await toast()).includes('Undo'), await toast())
+    await sleep(7000)
+    check('then it is sent once, with what the sheet said', sent.length === 2 && /^\?ahead=\d+$/.test(sent[1]) && !(await toast()).includes('Undo'), JSON.stringify(sent))
+    await p.tab('Recipes')
+    await sleep(3500)
+    check('and it stays away', !(await seen()))
+    gone = false
+    await p.go('/recipes?show=goto')
+    await open()
+    await p.tap('Delete ', 'main button')
+    await sleep(400)
+    await p.tap('Delete', '[role=dialog] button')
+    await listed()
+    await p.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) })
+    await sleep(700)
+    check('leaving the app sends it at once', sent.length === 3 && !(await toast()).includes('Undo'), JSON.stringify(sent))
     check('no page errors', p.errors.length === 0, p.errors.join(' '))
     await p.close()
     const h = await phone('helper')

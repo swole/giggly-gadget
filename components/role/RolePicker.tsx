@@ -113,6 +113,8 @@ export function RoleSheet({
       aria-modal="true"
       aria-labelledby="role-title"
     >
+      {/* This covers the layout's strip, so it brings its own: the iPhone clock is white. */}
+      {firstVisit && <div aria-hidden className="absolute inset-x-0 top-0 h-[env(safe-area-inset-top)] bg-brand" />}
       {firstVisit && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center pt-[env(safe-area-inset-top)] sm:flex-none">
           <Yolk mood="laugh" size={168} wobble="once" />

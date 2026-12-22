@@ -64,10 +64,16 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
   const total = totalMinutes(recipe);
   const meta = [total ? `${total} min` : null, recipe.difficulty, recipe.cuisine === "Other" ? null : recipe.cuisine].filter(Boolean).join(", ");
 
+  const home = meal ? "/" : "/recipes";
   function back() {
     // Return to the very list, search and scroll position this came from; a shared link has none.
     if (canGoBack()) router.back();
-    else router.push(meal ? "/" : "/recipes");
+    else router.push(home);
+  }
+  /** As back, but never leaves the deleted page one Back away. */
+  function gone() {
+    if (canGoBack()) router.back();
+    else router.replace(home);
   }
 
   // Cook mode opens on the amounts chosen here.
@@ -87,7 +93,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
             <ChevronLeftIcon size={24} />
           </button>
           <div className="flex items-center gap-2">
-            {curator && <DeleteRecipe id={recipe.id} title={recipe.title} imageUrl={recipe.image_url} stats={stats} onGone={back} />}
+            {curator && <DeleteRecipe id={recipe.id} title={recipe.title} stats={stats} onGone={gone} />}
             <PinButton id={recipe.id} title={recipe.title} initial={recipe.want_to_try} fetchedAt={fetchedAt} variant="button" className="btn-sm !min-h-11" />
           </div>
         </div>

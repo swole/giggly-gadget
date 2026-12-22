@@ -6,19 +6,24 @@ import { plannerGate } from "@/lib/role.server";
 import { bustPlan, bustRecipes } from "@/lib/cache-tags";
 import { scheduleGroceryRebuild } from "@/lib/grocery/auto-build";
 import { expiringImage } from "@/lib/images";
-import { giveBackCooks, giveBackMeals, letGoOfMeals, readUndo, weeksOf } from "@/lib/library/remove";
-import { todayInTz } from "@/lib/week";
+import { retireRecipe } from "@/lib/library/remove";
+import { planStats, type PlanEntry } from "@/lib/library/status";
+import { spokenDay, todayInTz } from "@/lib/week";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Short enough that a Notion that hangs still leaves time to take the request back. */
+const NOTION_MS = 15_000;
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * DELETE /api/recipes/:id[?untried=1]  The Notion page goes to the trash (Notion keeps it 30
- * days) and the row leaves the app. Meals already had keep the dish's name; meals still to
- * come leave the plan. Answers { ok, undo }, and PUT takes `undo` back.
- * `untried=1` (the sorting deck, which shows no dates) refuses a dish that has been planned since it was dealt.
+ * DELETE /api/recipes/:id?ahead=N | ?untried=1  The Notion page goes to the trash (Notion
+ * keeps it 30 days) and the row leaves the app. Meals already had keep the dish's name;
+ * meals still to come leave the plan.
+ * Refused when more is at stake than the person was told: `ahead` is how many coming meals
+ * the sheet named, `untried=1` (the sorting deck) is a dish shown as never planned.
  */
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const denied = plannerGate(req);
@@ -27,76 +32,68 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
   if (!UUID.test(id)) return NextResponse.json({ error: "bad id" }, { status: 400 });
 
   const supa = supabaseAdmin();
-  const row = await supa.from("recipes").select("id, title, last_made").eq("id", id).maybeSingle();
+  const row = await supa.from("recipes").select("id, title").eq("id", id).maybeSingle();
   if (row.error) return NextResponse.json({ error: row.error.message }, { status: 500 });
-  // Gone already (a second tap, the other phone), and never any other Notion page than a recipe.
+  // Gone already (a second try, the other phone), and never any other Notion page than a recipe.
   if (!row.data) return NextResponse.json({ ok: true, already: true });
-  const recipe = row.data as { id: string; title: string; last_made: string | null };
+  const recipe = row.data as { id: string; title: string };
 
+  const today = todayInTz();
+  const [planned, cooked] = await Promise.all([
+    supa.from("planned_meals").select("recipe_id, planned_for, leftover_of, cooked_at").eq("recipe_id", id),
+    supa.from("cook_log").select("id").eq("recipe_id", id).limit(1),
+  ]);
+  const readErr = planned.error ?? cooked.error;
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
+  const meals = (planned.data ?? []) as PlanEntry[];
   if (req.nextUrl.searchParams.get("untried") === "1") {
-    const [planned, cooked] = await Promise.all([
-      supa.from("planned_meals").select("id").eq("recipe_id", id).limit(1),
-      supa.from("cook_log").select("id").eq("recipe_id", id).limit(1),
-    ]);
-    const readErr = planned.error ?? cooked.error;
-    if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
-    if ((planned.data ?? []).length > 0 || (cooked.data ?? []).length > 0) {
-      return NextResponse.json({ error: "It has been planned since. Delete it from its own page." }, { status: 409 });
-    }
+    if (meals.length > 0 || (cooked.data ?? []).length > 0) return NextResponse.json({ error: "It has been planned since. Delete it from its own page." }, { status: 409 });
+  } else {
+    const s = planStats(meals, today)[id];
+    const told = Number(req.nextUrl.searchParams.get("ahead") ?? 0) || 0;
+    if (s?.next && s.times - s.eaten > told) return NextResponse.json({ error: `It is on the plan ${spokenDay(s.next, today)} now. Open it again to delete it.` }, { status: 409 });
   }
 
-  // The meals first: a sync that finds the page in the trash deletes the row, and they cascade.
-  const { undo, error: mealsErr } = await letGoOfMeals(supa, recipe, todayInTz());
-  if (!undo) return NextResponse.json({ error: mealsErr }, { status: 500 });
-  // Then Notion: it is the source of truth, and a row dropped here alone would come back with the next sync.
+  // Notion first: it is the source of truth, and if this stops halfway the next sync finds
+  // the page in the trash and finishes the same way (lib/notion-sync.ts).
+  const notion = notionClient(NOTION_MS);
+  const takeBack = () => notion.pages.update({ page_id: id, in_trash: false }).catch(() => {});
   try {
-    await notionClient().pages.update({ page_id: id, in_trash: true });
+    await notion.pages.update({ page_id: id, in_trash: true });
   } catch (e) {
-    await giveBackMeals(supa, recipe, undo);
-    return NextResponse.json({ error: `Notion refused: ${e instanceof Error ? e.message : String(e)}` }, { status: 502 });
+    await takeBack(); // no answer in time can still mean it was done
+    return NextResponse.json({ error: `Notion refused: ${why(e)}` }, { status: 502 });
   }
-  const { error } = await supa.from("recipes").delete().eq("id", id);
+  const { weeks, error } = await retireRecipe(supa, recipe, today);
   if (error) {
-    await notionClient().pages.update({ page_id: id, in_trash: false }).catch(() => {});
-    await giveBackMeals(supa, recipe, undo);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    await takeBack();
+    return NextResponse.json({ error }, { status: 500 });
   }
   bustRecipes();
   bustPlan();
-  if (undo.meals.length > 0) scheduleGroceryRebuild(...weeksOf(undo.meals));
-  return NextResponse.json({ ok: true, undo });
+  scheduleGroceryRebuild(...weeks);
+  return NextResponse.json({ ok: true });
 }
 
 /**
- * PUT /api/recipes/:id { image_url?, undo? }  Undo for the above: out of the Notion trash and
- * back into the app, with its meals. The photo and the history live only in the app's rows,
- * so the caller hands them back.
+ * PUT /api/recipes/:id { image_url? }  Undo for the sorting deck: out of the Notion trash and
+ * back into the app. The photo lives only in the app's row, so the caller hands it back.
  */
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const denied = plannerGate(req);
   if (denied) return denied;
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "bad id" }, { status: 400 });
-  const body = (await req.json().catch(() => ({}))) as { image_url?: unknown; undo?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { image_url?: unknown };
   const image = typeof body.image_url === "string" && /^https:\/\/\S{4,1000}$/.test(body.image_url) ? body.image_url : null;
-  const undo = readUndo(body.undo);
   try {
     await notionClient().pages.update({ page_id: id, in_trash: false });
   } catch (e) {
-    return NextResponse.json({ error: `Notion refused: ${e instanceof Error ? e.message : String(e)}` }, { status: 502 });
+    return NextResponse.json({ error: `Notion refused: ${why(e)}` }, { status: 502 });
   }
   const r = await syncRecipePage(id);
-  if (!r.ok) return NextResponse.json(r, { status: 502 });
-
-  const supa = supabaseAdmin();
-  const back = await supa.from("recipes").select("id, title").eq("id", id).maybeSingle();
-  if (back.error || !back.data) return NextResponse.json({ ok: false, error: back.error?.message ?? "It is back in Notion. The app picks it up at the next sync." }, { status: 502 });
-  const patch = { ...(image && !expiringImage(image) ? { image_url: image } : {}), ...(undo.last_made ? { last_made: undo.last_made } : {}) };
-  if (Object.keys(patch).length > 0) await supa.from("recipes").update(patch).eq("id", id);
-  const lost = (await giveBackMeals(supa, back.data as { id: string; title: string }, undo)) ?? (await giveBackCooks(supa, id, undo.cooks));
+  const photo = r.ok && image && !expiringImage(image) ? await supabaseAdmin().from("recipes").update({ image_url: image }).eq("id", id) : null;
   bustRecipes();
-  bustPlan();
-  if (undo.meals.length > 0) scheduleGroceryRebuild(...weeksOf(undo.meals));
-  if (lost) return NextResponse.json({ ok: false, error: `The recipe is back, but its meals are not: ${lost}` }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  if (photo?.error) return NextResponse.json({ error: `The recipe is back without its photo: ${photo.error.message}` }, { status: 500 });
+  return NextResponse.json(r, { status: r.ok ? 200 : 502 });
 }

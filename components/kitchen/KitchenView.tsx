@@ -188,7 +188,8 @@ function Tonight({ hints }: { hints: string[] }) {
 /** Today as a pan of eggs: each dish cooked puts a yolk in one. */
 function Eggs({ done, total }: { done: number; total: number }) {
   return (
-    <div className="flex items-center gap-3" role="img" aria-label={`${done} of ${total} cooked today`}>
+    // A long row of eggs pushes the words onto the bare weave, so they go underneath.
+    <div className={`flex ${total > 4 ? "flex-col items-start gap-1" : "items-center gap-3"}`} role="img" aria-label={`${done} of ${total} cooked today`}>
       <span className="flex -space-x-1">
         {Array.from({ length: Math.min(total, 7) }, (_, i) => (
           <svg key={i} width="34" height="34" viewBox="0 0 120 120" aria-hidden>
@@ -290,7 +291,7 @@ function TodayDish({
         <div className="min-w-0 flex-1">
           {href ? <Link href={href}>{words}</Link> : words}
           {meal.recipe_id !== null && !meal.cooked_at && meal.leftover_of === null && (
-            <Link href={`/recipes/${meal.recipe_id}/cook?pm=${meal.id}&eaters=${travel.cook ?? meal.eaters}`} className="btn btn-yolk mt-2.5">
+            <Link href={`/recipes/${meal.recipe_id}/cook?pm=${meal.id}&eaters=${travel.cook ?? meal.eaters}`} className="btn btn-yolk mt-2.5 max-[379px]:!px-3">
               <PlayIcon size={16} /> Start cooking
             </Link>
           )}

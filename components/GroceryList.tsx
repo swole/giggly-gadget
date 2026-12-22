@@ -452,8 +452,8 @@ export function GroceryList({
                     <span className="text-brand" aria-hidden>
                       {g.icon}
                     </span>
-                    <h2 className="font-display text-xl text-ink">{g.title}</h2>
-                    <span className={`text-sm tabular-nums ${left === 0 ? "font-semibold text-leaf" : "text-muted"}`}>{left === 0 ? "Done" : `${left} left`}</span>
+                    <h2 className="font-display whitespace-nowrap text-xl text-ink">{g.title}</h2>
+                    <span className={`whitespace-nowrap text-sm tabular-nums ${left === 0 ? "font-semibold text-leaf" : "text-muted"}`}>{left === 0 ? "Done" : `${left} left`}</span>
                     {/* Money goes in where the trip ends: on the shop she just finished. */}
                     {money.ready && view === "shop" && (g.key === "wet_market" || g.key === "supermarket") && (
                       <span className="ml-auto">

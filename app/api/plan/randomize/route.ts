@@ -63,7 +63,9 @@ export async function POST(req: NextRequest) {
   const asked = Array.isArray(body.days) ? body.days.filter((d) => isValidYmd(d) && dates.includes(d)) : body.include_sunday ? dates : dates.slice(0, 6);
   if (asked.length === 0) return NextResponse.json({ error: "days must fall inside the week" }, { status: 400 });
   const scopeDays = asked.filter((d) => d >= today);
-  if (scopeDays.length === 0) return NextResponse.json({ error: "Those days have gone. Roll a day that is still to come." }, { status: 400 });
+  const replaceIds = Array.isArray(body.replace_ids) ? body.replace_ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 50) : [];
+  // Rows named one by one carry their own day (a swap on Sunday names no days), and are checked against today below.
+  if (scopeDays.length === 0 && replaceIds.length === 0) return NextResponse.json({ error: "Those days have gone. Roll a day that is still to come." }, { status: 400 });
 
   const scopeSlots = (() => {
     if (Array.isArray(body.slots)) {
@@ -75,9 +77,6 @@ export async function POST(req: NextRequest) {
   if (!scopeSlots) return NextResponse.json({ error: "bad slots" }, { status: 400 });
 
   const mode = body.mode === "replace" ? "replace" : "fill_empty";
-  const replaceIds = Array.isArray(body.replace_ids)
-    ? body.replace_ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 50)
-    : [];
   const filters = parseFilters(body.filters);
   const addedBy = labelFor(roleFromRequest(req));
 

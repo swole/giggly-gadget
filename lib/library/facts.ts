@@ -18,6 +18,14 @@ export function factFor(facts: Facts, id: string, fetchedAt: number): Fact | nul
   return live.length > 0 ? (Object.fromEntries(live.map(([k, f]) => [k, f!.value])) as Fact) : null;
 }
 
+/** Dishes still worth a "How was it?": not skipped, and neither rated nor deleted on this phone since the page was fetched. */
+export function stillUnrated<T extends { id: string; last: string }>(dishes: T[], skipped: Set<string>, facts: Facts, fetchedAt: number): T[] {
+  return dishes.filter((d) => {
+    const f = factFor(facts, d.id, fetchedAt);
+    return !skipped.has(`${d.id}:${d.last}`) && !f?.rating && !f?.removed;
+  });
+}
+
 export function applyFacts(rs: LibraryRecipe[], facts: Facts, fetchedAt: number): LibraryRecipe[] {
   if (Object.keys(facts).length === 0) return rs;
   const out: LibraryRecipe[] = [];

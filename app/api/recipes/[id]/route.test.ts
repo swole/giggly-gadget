@@ -61,14 +61,14 @@ describe("deleting a recipe", () => {
     expect((await del()).status).toBe(200);
     expect(update).toHaveBeenCalledWith({ page_id: ID, in_trash: true });
     expect(t.recipes).toHaveLength(0);
-    expect(rebuild).not.toHaveBeenCalled();
+    expect(rebuild.mock.calls.flat()).toEqual([]); // no week had it
   });
 
   test("past meals keep the name, coming ones leave the plan and the shopping list", async () => {
     const t = house({
       planned_meals: [meal(1, -9, { cooked_at: "2026-12-10T10:00:00Z", note: "less salt" }), meal(2, -1), meal(3, 0, { cooked_at: "2026-12-22T10:00:00Z" }), meal(4, 0, { slot: "lunch" }), meal(5, 3), meal(6, 1, { leftover_of: 2 }), { ...meal(7, 3), recipe_id: "other" }],
     });
-    expect((await del()).status).toBe(200);
+    expect((await del("johnny", "?ahead=2")).status).toBe(200);
     expect(t.planned_meals.map((m) => [m.id, m.recipe_id, m.custom_text])).toEqual([
       [1, null, "Laksa"],
       [2, null, "Laksa"],
@@ -80,33 +80,30 @@ describe("deleting a recipe", () => {
     expect(new Set(rebuild.mock.calls[0])).toEqual(new Set([weekMondayOf(today), weekMondayOf(addDays(today, 3))]));
   });
 
-  test("Undo puts back the photo, the plan, the count and the cooks", async () => {
-    const before = [meal(1, -9), meal(2, 3, { note: "extra chilli" }), meal(3, 4, { leftover_of: 2 })];
-    const cook = { id: 9, recipe_id: ID, cooked_by: "Shallaine", cooked_at: "2026-12-10T10:00:00Z", servings: 2, rating: null, notes: null };
-    const t = house({ recipes: [{ id: ID, title: "Laksa", image_url: "https://img.test/laksa.jpg", last_made: "2026-12-10" }], planned_meals: before.map((m) => ({ ...m })), cook_log: [{ ...cook }] });
-    const { undo } = await (await del()).json();
-    t.cook_log.length = 0; // the database cascades
-    expect((await put({ image_url: "https://img.test/laksa.jpg", undo })).status).toBe(200);
-    expect(update).toHaveBeenLastCalledWith({ page_id: ID, in_trash: false });
-    expect(t.recipes[0]).toMatchObject({ image_url: "https://img.test/laksa.jpg", last_made: "2026-12-10" });
-    const bare = (m: Record<string, unknown>) => Object.fromEntries(Object.entries(m).filter(([k, v]) => k !== "week_of" && v !== null)); // week_of is the database's own
-    expect(t.planned_meals.map(bare)).toEqual(before.map(bare));
-    expect(t.cook_log).toEqual([cook]);
+  test("it is refused when more meals are coming than the sheet named", async () => {
+    const t = house({ planned_meals: [meal(1, -9), meal(2, 1), meal(3, 2, { leftover_of: 2 }), meal(4, 4)] });
+    const res = await del("johnny", "?ahead=1");
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/^It is on the plan tomorrow now/);
+    expect((await del()).status).toBe(409); // a sheet that named none
+    expect(update).not.toHaveBeenCalled();
+    expect(t.planned_meals).toHaveLength(4);
+    expect((await del("johnny", "?ahead=2")).status).toBe(200); // the leftovers were never counted apart
+    expect(t.planned_meals.map((m) => m.id)).toEqual([1]);
   });
 
-  test("Undo leaves alone a line that was changed in the meantime", async () => {
-    const t = house({ planned_meals: [meal(1, -9), meal(2, -8)] });
-    const { undo } = await (await del()).json();
-    t.planned_meals[1].custom_text = "Takeaway";
-    await put({ undo });
-    expect(t.planned_meals.map((m) => m.recipe_id)).toEqual([ID, null]);
+  test("a meal whose leftovers were ticked was cooked too, ticked or not", async () => {
+    const t = house({ planned_meals: [meal(1, 0, { slot: "lunch" }), meal(2, 0, { leftover_of: 1, cooked_at: "2026-12-22T10:00:00Z" })] });
+    expect((await del("johnny", "?ahead=1")).status).toBe(200);
+    expect(t.planned_meals.map((m) => [m.id, m.custom_text])).toEqual([[1, "Laksa"], [2, "Laksa"]]);
   });
 
   test("a refusal from Notion leaves everything as it was", async () => {
     const meals = [meal(1, -9), meal(2, 3)];
     const t = house({ planned_meals: meals.map((m) => ({ ...m })) });
-    update.mockRejectedValueOnce(new Error("no access"));
-    expect((await del()).status).toBe(502);
+    update.mockRejectedValueOnce(new Error("no answer in time"));
+    expect((await del("johnny", "?ahead=1")).status).toBe(502);
+    expect(update).toHaveBeenLastCalledWith({ page_id: ID, in_trash: false }); // it may have been done all the same
     expect(t.recipes).toHaveLength(1);
     expect(t.planned_meals.map((m) => [m.id, m.recipe_id])).toEqual([[1, ID], [2, ID]]);
   });
@@ -114,9 +111,16 @@ describe("deleting a recipe", () => {
   test("a row that will not go is put back whole, Notion page included", async () => {
     const t = { recipes: [{ id: ID, title: "Laksa", last_made: null }], planned_meals: [meal(1, -9), meal(2, 3)] as Record<string, unknown>[], cook_log: [] };
     db = fakeSupabase(t, { recipes: "delete" });
-    expect((await del()).status).toBe(500);
+    expect((await del("johnny", "?ahead=1")).status).toBe(500);
     expect(update).toHaveBeenLastCalledWith({ page_id: ID, in_trash: false });
-    expect(t.planned_meals.map((m) => [m.id, m.recipe_id])).toEqual([[1, ID], [2, ID]]);
+    expect(t.planned_meals.map((m) => [m.id, m.recipe_id, m.custom_text])).toEqual([[1, ID, null], [2, ID, null]]);
+    expect(t.planned_meals[1]).not.toHaveProperty("week_of"); // the database works it out, and refuses to be told
+
+    const u = { recipes: [{ id: ID, title: "Laksa" }], planned_meals: [meal(1, -9), meal(2, 3)] as Record<string, unknown>[], cook_log: [] };
+    db = fakeSupabase(u, { planned_meals: "update" });
+    expect((await del("johnny", "?ahead=1")).status).toBe(500);
+    expect(u.recipes).toHaveLength(1);
+    expect(u.planned_meals.map((m) => [m.id, m.recipe_id])).toEqual([[1, ID], [2, ID]]);
   });
 
   test("the sorting deck cannot take a dish that has been planned since", async () => {
@@ -141,10 +145,11 @@ describe("deleting a recipe", () => {
     expect(t.recipes).toHaveLength(1);
   });
 
-  test("rubbish in an undo is dropped", async () => {
+  test("the sorting deck's Undo brings back the page and its photo", async () => {
     const t = house();
-    await del();
-    expect((await put({ undo: { kept: ["x", -1], meals: [null, { id: 1 }, { ...meal(5, 1), slot: "brunch" }], cooks: "no", last_made: 7 } })).status).toBe(200);
-    expect(t.planned_meals).toHaveLength(0);
+    await del("johnny", "?untried=1");
+    expect((await put({ image_url: "https://img.test/laksa.jpg" })).status).toBe(200);
+    expect(update).toHaveBeenLastCalledWith({ page_id: ID, in_trash: false });
+    expect(t.recipes[0]).toMatchObject({ id: ID, image_url: "https://img.test/laksa.jpg" });
   });
 });

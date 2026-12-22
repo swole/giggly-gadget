@@ -6,8 +6,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DAY_LONG, isoDow } from "@/lib/week";
-import { factFor } from "@/lib/library/facts";
-import { readFacts, useFact } from "@/components/library/facts";
+import { factFor, stillUnrated } from "@/lib/library/facts";
+import { readFacts, useFacts } from "@/components/library/facts";
 import { RatingStars } from "@/components/RatingStars";
 import { Plate } from "@/components/ui/Plate";
 
@@ -30,12 +30,14 @@ export function RatePrompt({ dishes, fetchedAt: pageAt }: { dishes: Unrated[]; f
   useEffect(() => {
     const skipped = new Set(read());
     // eslint-disable-next-line react-hooks/set-state-in-effect -- this phone's memory, unknown to the server
-    setQueue(dishes.filter((d) => !skipped.has(`${d.id}:${d.last}`) && !factFor(readFacts(), d.id, fetchedAt)?.rating));
+    setQueue(stillUnrated(dishes, skipped, readFacts(), fetchedAt));
     // The list is fixed for the visit, so a dish stays put while its stars are being tapped.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const d = queue?.[0];
-  const rated = !!useFact(d?.id ?? "", fetchedAt)?.rating;
+  const facts = useFacts(fetchedAt);
+  // A dish deleted while it was being asked about is passed over; Undo brings the question back.
+  const d = queue?.find((x) => !factFor(facts, x.id, fetchedAt)?.removed);
+  const rated = !!factFor(facts, d?.id ?? "", fetchedAt)?.rating;
   if (!queue || !d) return null;
 
   function next() {
@@ -43,7 +45,7 @@ export function RatePrompt({ dishes, fetchedAt: pageAt }: { dishes: Unrated[]; f
       try {
         localStorage.setItem(KEY, JSON.stringify([`${d!.id}:${d!.last}`, ...read()].slice(0, 60)));
       } catch {}
-    setQueue(queue!.slice(1));
+    setQueue(queue!.filter((x) => x !== d));
   }
 
   return (

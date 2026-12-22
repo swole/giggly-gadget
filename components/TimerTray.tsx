@@ -28,7 +28,7 @@ export function TimerTray({ timers, onDismiss, onElapsed }: { timers: ActiveTime
         const left = Math.max(0, Math.ceil((t.endsAt - now) / 1000));
         const over = left === 0;
         return (
-          <li key={t.id} className={`flex items-center gap-2.5 rounded-2xl py-1 pl-4 pr-1 shadow-[var(--shadow-card)] ${over ? "giggle-loop bg-yolk text-ink" : "bg-ink text-white"}`}>
+          <li key={t.id} className={`flex items-center gap-2.5 rounded-2xl py-1 pl-4 pr-1 shadow-[var(--shadow-card)] ${over ? "giggle-loop bg-yolk text-ink" : "on-ink bg-ink text-white"}`}>
             <span className="text-xl font-semibold tabular-nums" role={over ? "alert" : undefined}>
               {over ? "Time’s up" : clock(left)}
             </span>

@@ -62,6 +62,17 @@ describe("days already gone keep their record", () => {
     expect(t.planned_meals.map((m) => m.id)).not.toContain(4);
   });
 
+  test("on a Sunday, that Sunday's dish can still be swapped", async () => {
+    jest.setSystemTime(new Date("2026-12-27T04:00:00Z"));
+    const t = { planned_meals: [meal(1, "2026-12-26", "dinner"), meal(7, "2026-12-27", "dinner")] as Record<string, unknown>[] };
+    db = fakeSupabase(t);
+    expect((await call(randomize, { week_of: WEEK, filters: {}, replace_ids: [7] })).status).toBe(200);
+    expect(t.planned_meals.map((m) => m.id)).toContain(1);
+    expect(t.planned_meals.map((m) => m.id)).not.toContain(7);
+    expect(days(t.planned_meals)).toEqual(["2026-12-26", "2026-12-27"]);
+    expect((await call(randomize, { week_of: WEEK })).status).toBe(400); // the week as a whole is over
+  });
+
   test("a roll that takes meals off and then fails still rebuilds the list", async () => {
     db = fakeSupabase({ planned_meals: [meal(4, "2026-12-24", "dinner")] }, { planned_meals: "insert" });
     expect((await call(randomize, { week_of: WEEK, mode: "replace" })).status).toBe(500);

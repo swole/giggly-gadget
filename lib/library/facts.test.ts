@@ -1,4 +1,4 @@
-import { applyFacts, factFor, withFact, type Facts } from "./facts";
+import { applyFacts, factFor, stillUnrated, withFact, type Facts } from "./facts";
 import { NO_STATS } from "./status";
 import type { LibraryRecipe } from "./types";
 
@@ -27,4 +27,12 @@ describe("applyFacts", () => {
     expect(factFor(later, "a", 1500)).toEqual({ rating: 4 });
     expect(factFor(later, "a", 900)).toEqual({ want_to_try: true, rating: 4 });
   });
+});
+
+test("a dish rated, skipped or deleted since the page came is not asked about", () => {
+  const dishes = ["a", "b", "c", "d"].map((id) => ({ id, last: "2026-12-22" }));
+  let facts: Facts = withFact({}, "a", { rating: 5 }, 1000);
+  facts = withFact(facts, "b", { removed: true }, 1000);
+  expect(stillUnrated(dishes, new Set(["c:2026-12-22", "d:2026-12-15"]), facts, 900).map((d) => d.id)).toEqual(["d"]);
+  expect(stillUnrated(dishes, new Set(), withFact(facts, "b", { removed: false }, 1100), 900).map((d) => d.id)).toEqual(["b", "c", "d"]);
 });
