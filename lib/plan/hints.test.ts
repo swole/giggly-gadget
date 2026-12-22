@@ -32,6 +32,10 @@ describe("prepHints", () => {
     for (const s of ["Storage: up to 5 days in the fridge.", "Fridge 4 days, freezer 3 months.", "It keeps overnight in the fridge.", "Make up to 1 day in advance and keep chilled.", "Cook from frozen, no need to defrost."])
       expect(prepHints(`1. ${s}`)).toEqual([]);
   });
+  test("chilli is an ingredient, chilling is a job", () => {
+    expect(prepHints("1. Slow cook the beef with the dried chillies for 6 hours.\n2. Simmer with the chilli for 5 hours.")).toEqual([]);
+    for (const s of ["Chill for 6 hours.", "Leave it chilling for 5 hours.", "Keep it chilled for 8 hours."]) expect(prepHints(`1. ${s}`)).toEqual([s]);
+  });
   test("Sunday batch jobs count; same-day pressing does not", () => {
     expect(prepHints("1. NAMUL, make this on Sunday. Blanch the spinach.\n2. Press the tofu, cube it and sear it.")).toEqual(["NAMUL, make this on Sunday."]);
   });

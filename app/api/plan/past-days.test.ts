@@ -52,6 +52,16 @@ describe("days already gone keep their record", () => {
     expect((await call(randomize, { week_of: WEEK, days: ["2026-12-21"] })).status).toBe(400);
   });
 
+  test("a dish on a day that has gone cannot be swapped, alone or with others", async () => {
+    const t = { planned_meals: [meal(1, "2026-12-21", "dinner"), meal(4, "2026-12-24", "dinner")] as Record<string, unknown>[] };
+    db = fakeSupabase(t);
+    expect((await call(randomize, { week_of: WEEK, replace_ids: [1] })).status).toBe(400);
+    expect(t.planned_meals.map((m) => m.id)).toEqual([1, 4]);
+    expect((await call(randomize, { week_of: WEEK, replace_ids: [1, 4] })).status).toBe(200);
+    expect(t.planned_meals.map((m) => m.id)).toContain(1);
+    expect(t.planned_meals.map((m) => m.id)).not.toContain(4);
+  });
+
   test("a roll that takes meals off and then fails still rebuilds the list", async () => {
     db = fakeSupabase({ planned_meals: [meal(4, "2026-12-24", "dinner")] }, { planned_meals: "insert" });
     expect((await call(randomize, { week_of: WEEK, mode: "replace" })).status).toBe(500);

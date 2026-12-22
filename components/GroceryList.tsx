@@ -228,6 +228,7 @@ export function GroceryList({
         if (error) throw error;
       } catch {
         setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)));
+        void refetch(); // it may have been saved, with only the answer lost
       }
     });
   }
@@ -245,6 +246,7 @@ export function GroceryList({
         if (!res.ok) throw new Error();
       } catch {
         setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)));
+        void refetch(); // it may have been saved, with only the answer lost
       }
     });
   }
@@ -258,6 +260,7 @@ export function GroceryList({
         if (error) throw error;
       } catch {
         setRows((prev) => (prev.some((r) => r.id === row.id) ? prev : [...prev, row]));
+        void refetch();
       }
     });
   }

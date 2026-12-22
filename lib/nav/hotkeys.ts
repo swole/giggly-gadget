@@ -2,7 +2,7 @@
 //
 // The rule is "the digit is the item's position in the bar": 1 is the leftmost tab and
 // the person button is always the number after the last tab. The numbering therefore
-// shifts with the role (the helper sees three tabs, not five), which is what you want
+// shifts with the role (the helper sees four tabs, the planners five), which is what you want
 // when you are reading the digits off the bar rather than memorising a fixed table.
 //
 // Digits are bare, never shifted: Shift+1 is "!", so the shifted row stays free, and

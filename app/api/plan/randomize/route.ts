@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   const asked = Array.isArray(body.days) ? body.days.filter((d) => isValidYmd(d) && dates.includes(d)) : body.include_sunday ? dates : dates.slice(0, 6);
   if (asked.length === 0) return NextResponse.json({ error: "days must fall inside the week" }, { status: 400 });
   const scopeDays = asked.filter((d) => d >= today);
-  if (scopeDays.length === 0 && !Array.isArray(body.replace_ids)) return NextResponse.json({ error: "Those days have gone. Roll a day that is still to come." }, { status: 400 });
+  if (scopeDays.length === 0) return NextResponse.json({ error: "Those days have gone. Roll a day that is still to come." }, { status: 400 });
 
   const scopeSlots = (() => {
     if (Array.isArray(body.slots)) {
@@ -94,8 +94,8 @@ export async function POST(req: NextRequest) {
   let cells: RollCell[];
 
   if (replaceIds.length > 0) {
-    // Re-roll exactly these rows (never cooked ones); their cells get one new pick each.
-    const targets = meals.filter((m) => replaceIds.includes(m.id) && m.cooked_at === null);
+    // Re-roll exactly these rows (never cooked ones, never a day already gone); their cells get one new pick each.
+    const targets = meals.filter((m) => replaceIds.includes(m.id) && m.cooked_at === null && m.planned_for >= today);
     if (targets.length === 0) return NextResponse.json({ error: "nothing to re-roll" }, { status: 400 });
     const { error } = await supa.from("planned_meals").delete().in("id", targets.map((m) => m.id));
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

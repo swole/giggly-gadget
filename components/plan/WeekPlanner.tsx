@@ -53,6 +53,7 @@ import { WeekSheet } from "./WeekSheet";
 import { RandomizeSheet, loadSavedTheme, type RollScope } from "./RandomizeSheet";
 import { TripSheet } from "./TripSheet";
 import { shareWeek } from "./share-week";
+import { useNewDay } from "@/components/kitchen/live";
 import { Die } from "./Die";
 import { weekConstraintStatus, type ConstraintStatus, type ProteinClass } from "@/lib/plan/constraints";
 import { checkMove, nextPosition, type MoveCheck, type MoveTarget } from "@/lib/plan/move";
@@ -130,6 +131,7 @@ export function WeekPlanner({
   const recipes = useMemo(() => applyFacts(fromServer, facts, fetchedAt), [fromServer, facts, fetchedAt]);
   const { meals, lunch, trips, status, add, remove, patch, move, setLunch, saveTrip, deleteTrip, refetch } = usePlannedMeals(weekOf, initialMeals, undefined, initialLunch, initialTrips);
   useStale(fetchedAt, () => void refetch());
+  useNewDay(today);
   const rails = useMemo(() => weekConstraintStatus(meals, classByRecipe), [meals, classByRecipe]);
   const withLeftovers = useMemo(() => leftoverSources(meals), [meals]);
   const [tripSheet, setTripSheet] = useState<{ trip: TripRow | null } | null>(null);
@@ -466,7 +468,7 @@ export function WeekPlanner({
           onEaters={(eaters) => void patch(opened.id, { eaters }).then((ok) => ok || say("Who is eating did not save. Try again."))}
           onNote={(note) => void saveNote(opened, note)}
           onSwap={
-            opened.recipe_id !== null && opened.leftover_of === null && !opened.cooked_at
+            opened.recipe_id !== null && opened.leftover_of === null && !opened.cooked_at && opened.planned_for >= today
               ? () => {
                   setOpenMeal(null);
                   void swap(opened, asNew(opened));

@@ -4,7 +4,7 @@
 
 const SENTENCE_RE = /[^.!\n]+(?:\.(?=\d)[^.!\n]+)*[.!]?/g;
 /** Work a cook does that then has to wait. */
-const JOB_RE = /\b(marinat\w*|soak\w*|brin(?:e|es|ed|ing)|cur(?:e|ed|ing)|refrigerat\w*|chill\w*|proof\w*|thaw\w*|defrost\w*)\b/i;
+const JOB_RE = /\b(marinat\w*|soak\w*|brin(?:e|es|ed|ing)|cur(?:e|ed|ing)|refrigerat\w*|chill(?:s|ed|ing)?|proof\w*|thaw\w*|defrost\w*)\b/i;
 /** Of those, the ones that can run to days. Anything else counted in days is how long it keeps. */
 const LONG_RE = /\b(marinat\w*|soak\w*|brin(?:e|es|ed|ing)|cur(?:e|ed|ing)|proof\w*)\b/i;
 const FRIDGE_RE = /\bfridge\b/i;
