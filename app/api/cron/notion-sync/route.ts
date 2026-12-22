@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncRecipesFromNotion } from "@/lib/notion-sync";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -14,5 +15,6 @@ export async function GET(req: NextRequest) {
     }
   }
   const result = await syncRecipesFromNotion();
+  bustRecipes();
   return NextResponse.json(result);
 }

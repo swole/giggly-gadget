@@ -1,74 +1,31 @@
 import type { ParsedIngredientRow } from "@/lib/recipes";
 import { renderQty } from "@/lib/scale";
 
-type Props = {
-  ing: ParsedIngredientRow;
-  scale: number;
-  showIndex?: boolean;
-  index?: number;
-};
-
-export function IngredientLine({ ing, scale, showIndex = true, index }: Props) {
+/** One ingredient: the amount in its own column, so a glance down the left edge is the shopping. */
+export function IngredientLine({ ing, scale, as: Tag = "li" }: { ing: ParsedIngredientRow; scale: number; as?: "li" | "div" }) {
   if (!ing.scalable && !ing.to_taste) {
-    return (
-      <li className="flex items-baseline gap-3 border-b border-[var(--color-line)]/60 py-2 text-sm">
-        {showIndex && (
-          <span className="w-6 shrink-0 text-right text-[var(--color-faint)] tabular-nums">
-            {(index ?? 0) + 1}.
-          </span>
-        )}
-        <span className="italic text-[var(--color-muted)]">
-          {ing.raw.replace(/^[-•*]\s+/, "")}
-        </span>
-      </li>
-    );
+    return <Tag className="py-2.5 text-[15px] leading-snug text-body">{ing.raw.replace(/^[-•*]\s+/, "")}</Tag>;
   }
-
-  if (ing.to_taste) {
-    return (
-      <li className="flex items-baseline gap-3 border-b border-[var(--color-line)]/60 py-2 text-sm">
-        {showIndex && (
-          <span className="w-6 shrink-0 text-right text-[var(--color-faint)] tabular-nums">
-            {(index ?? 0) + 1}.
-          </span>
-        )}
-        <span className="text-[var(--color-body)]">
-          {ing.name}
-          <span className="ml-1.5 text-xs text-[var(--color-muted)]">to taste</span>
-        </span>
-      </li>
-    );
-  }
-
   const qMin = ing.qty_min === null ? null : ing.qty_min * scale;
   const qMax = ing.qty_max === null ? null : ing.qty_max * scale;
-  const qtyText =
-    qMin === null
-      ? ""
-      : qMax === null || qMax === qMin
-        ? renderQty(qMin)
-        : `${renderQty(qMin)}–${renderQty(qMax)}`;
-
+  const qty = ing.to_taste || qMin === null ? "" : qMax === null || qMax === qMin ? renderQty(qMin) : `${renderQty(qMin)}–${renderQty(qMax)}`;
   return (
-    <li className="flex items-baseline gap-3 border-b border-[var(--color-line)]/60 py-2 text-sm">
-      {showIndex && (
-        <span className="w-6 shrink-0 text-right text-[var(--color-faint)] tabular-nums">
-          {(index ?? 0) + 1}.
-        </span>
-      )}
-      <span className="text-[var(--color-ink)]">
-        <span className="font-display text-[var(--color-terra)] tabular-nums">{qtyText}</span>
-        {ing.unit && <span className="ml-1 text-[var(--color-muted)]">{ing.unit}</span>}
-        <span className="ml-2 text-[var(--color-ink)]">{ing.name}</span>
-        {ing.modifier && (
-          <span className="ml-1.5 italic text-[var(--color-muted)]">, {ing.modifier}</span>
-        )}
-        {ing.optional && (
-          <span className="ml-1.5 text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
-            optional
-          </span>
+    <Tag className="flex items-baseline gap-3 py-2.5 text-base leading-snug">
+      <span className="w-[4.75rem] shrink-0 text-right">
+        {ing.to_taste ? (
+          <span className="text-sm text-muted">to taste</span>
+        ) : (
+          <>
+            <span className="font-semibold tabular-nums text-brand">{qty}</span>
+            {ing.unit && <span className="ml-1 text-sm text-muted">{ing.unit}</span>}
+          </>
         )}
       </span>
-    </li>
+      <span className="min-w-0 text-ink">
+        {ing.name}
+        {ing.modifier && <span className="text-muted">, {ing.modifier}</span>}
+        {ing.optional && <span className="text-sm text-muted"> (optional)</span>}
+      </span>
+    </Tag>
   );
 }

@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
       output_config: { format: zodOutputFormat(SubOptionsSchema) },
     });
     if (msg.stop_reason === "refusal" || !msg.parsed_output) {
-      return NextResponse.json({ error: "Could not think of a good swap — ask Johnny or Lydia" }, { status: 502 });
+      return NextResponse.json({ error: "No good swap comes to mind. Ask Johnny or Lydia." }, { status: 502 });
     }
     return NextResponse.json(msg.parsed_output);
   } catch (e) {

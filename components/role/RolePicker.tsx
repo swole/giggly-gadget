@@ -4,11 +4,12 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ROLES, ROLE_LABEL, type Role } from "@/lib/role";
 import { useRole } from "./RoleProvider";
+import { Yolk } from "@/components/ui/Yolk";
 
 const BLURB: Record<Role, string> = {
-  johnny: "Plan the week, add meals, build the list.",
-  lydia: "Plan the week, add meals, build the list.",
-  helper: "See what to cook today and what to buy.",
+  johnny: "Plan the week and pick the food.",
+  lydia: "Plan the week and pick the food.",
+  helper: "What to cook, and what to buy.",
 };
 
 async function setRole(role: Role): Promise<boolean> {
@@ -95,7 +96,7 @@ export function RoleSheet({
     setError(null);
     const ok = await setRole(r);
     if (!ok) {
-      setError("Could not save on this phone - check the connection and tap again.");
+      setError("Could not save that. Check the connection and tap again.");
       setBusy(null);
       return;
     }
@@ -106,20 +107,31 @@ export function RoleSheet({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--color-ink)]/40 backdrop-blur-[2px] sm:items-center"
+      className={`fixed inset-0 z-[60] flex flex-col items-center sm:justify-center sm:gap-8 ${firstVisit ? "enamel justify-between" : "animate-fade-in justify-end bg-ink/45"}`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-labelledby="role-title"
     >
+      {firstVisit && (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center pt-[env(safe-area-inset-top)] text-white sm:flex-none">
+          <Yolk mood="laugh" size={168} wobble="once" />
+          <p className="font-display mt-4 text-[2.5rem] leading-none">Giggly Gadget</p>
+        </div>
+      )}
       <div
-        className="w-full max-w-md rounded-t-3xl bg-[var(--color-card)] px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-3xl sm:pb-6"
+        className="animate-slide-up w-full max-w-md rounded-t-[1.75rem] bg-card px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-[var(--shadow-sheet)] sm:rounded-[1.75rem] sm:pb-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="text-[11px] uppercase tracking-[0.22em] text-[var(--color-muted)]">Giggly Gadget</div>
-        <h2 className="font-display-italic mt-2 text-3xl leading-tight text-[var(--color-ink)]">{title}</h2>
-        {subtitle && <p className="mt-1 text-sm text-[var(--color-muted)]">{subtitle}</p>}
+        <div className="flex items-center gap-3">
+          {!firstVisit && <Yolk mood="happy" size={64} white={false} wobble="once" />}
+          <div>
+            <h2 id="role-title" className="font-display text-[1.75rem] leading-tight text-ink">{title}</h2>
+            {subtitle && <p className="text-[15px] text-muted">{subtitle}</p>}
+          </div>
+        </div>
 
-        <div className="mt-6 grid gap-3">
+        <div className="mt-5 grid gap-2.5">
           {ROLES.map((r) => {
             const active = r === current;
             return (
@@ -127,34 +139,30 @@ export function RoleSheet({
                 key={r}
                 onClick={() => pick(r)}
                 disabled={busy !== null}
-                className={`group flex items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-all active:scale-[0.99] ${
-                  active
-                    ? "border-[var(--color-terra)] bg-[var(--color-terra)]/10"
-                    : "border-[var(--color-line)] bg-[var(--color-paper)]/40 hover:border-[var(--color-terra)]"
+                className={`flex items-center gap-4 rounded-2xl px-4 py-3.5 text-left transition-colors active:scale-[0.99] ${
+                  active ? "bg-brand text-white" : "bg-page text-ink hover:bg-well"
                 }`}
               >
                 <span
-                  className={`font-display flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl ${
-                    active
-                      ? "bg-[var(--color-terra)] text-[var(--color-cream)]"
-                      : "bg-[var(--color-ink)] text-[var(--color-cream)] group-hover:bg-[var(--color-terra)]"
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl font-bold ${
+                    active ? "bg-yolk text-ink" : "bg-brand text-white"
                   }`}
                 >
                   {ROLE_LABEL[r][0]}
                 </span>
-                <span className="min-w-0">
-                  <span className="block font-display text-xl text-[var(--color-ink)]">{ROLE_LABEL[r]}</span>
-                  <span className="block text-xs text-[var(--color-muted)]">{BLURB[r]}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lg font-semibold">{ROLE_LABEL[r]}</span>
+                  <span className={`block text-sm ${active ? "text-white/85" : "text-muted"}`}>{BLURB[r]}</span>
                 </span>
-                {busy === r && <span className="ml-auto text-xs text-[var(--color-faint)]">…</span>}
+                {busy === r && <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-label="Saving" />}
               </button>
             );
           })}
         </div>
-        {error && <p className="mt-3 text-xs text-[var(--color-terra-dark)]">{error}</p>}
+        {error && <p className="mt-3 text-sm text-chilli">{error}</p>}
         {firstVisit && !standalone && (
-          <p className="mt-5 rounded-xl bg-[var(--color-paper)]/60 px-3 py-2 text-[11px] leading-relaxed text-[var(--color-muted)]">
-            <span className="font-semibold text-[var(--color-ink)]">Tip:</span> keep it on your home screen - iPhone: Share → Add to Home Screen · Android: ⋮ → Add to Home screen.
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            Keep it on your home screen. iPhone: Share, then Add to Home Screen. Android: the ⋮ menu, then Add to Home screen.
           </p>
         )}
       </div>

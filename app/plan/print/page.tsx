@@ -1,12 +1,14 @@
-import { getLunchLocationsBetween, getPlannedMealsForWeek, getTripsOverlapping, listPlannerRecipes } from "@/lib/plan/queries";
+import { getLunchLocationsBetween, getPlannedMealsForWeek, getTripsOverlapping } from "@/lib/plan/queries";
+import { listLibrary } from "@/lib/library/queries";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { mealTitle, SLOT_LABEL, type Slot } from "@/lib/plan/types";
-import { addDays, currentWeekMonday, formatDayLong, formatWeekRange, isoDow, isValidYmd, weekDates, weekMondayOf } from "@/lib/week";
+import { addDays, currentWeekMonday, formatDayLong, formatWeekLabel, formatWeekRange, isoDow, isValidYmd, weekDates, weekMondayOf } from "@/lib/week";
 import { lunchAway, packShort } from "@/lib/plan/lunch";
 import { eatersChip, leftoverSources, mealTravel, travellersAt, tripSummary } from "@/lib/plan/travel";
 import { CATEGORY_LABEL, CATEGORY_ORDER } from "@/lib/grocery/labels";
 import { SHOP_LABEL, SHOP_ORDER, type Shop } from "@/lib/grocery/shop";
 import { displayGroceryRow } from "@/lib/grocery/display";
+import { PrintButton } from "@/components/plan/PrintButton";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +21,7 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
   const supa = supabaseAdmin();
   const [meals, recipes, { data: grocery }, lunch, trips] = await Promise.all([
     getPlannedMealsForWeek(weekOf),
-    listPlannerRecipes(),
+    listLibrary(),
     supa.from("grocery_list").select("*").eq("week_of", weekOf).eq("staple", false).order("name"),
     getLunchLocationsBetween(weekOf, addDays(weekOf, 6)),
     getTripsOverlapping(weekOf, addDays(weekOf, 6)),
@@ -39,7 +41,7 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
   }
 
   return (
-    <main className="print-sheet relative z-10 mx-auto max-w-3xl px-6 py-8 text-[var(--color-ink)]">
+    <main className="print-sheet relative z-10 mx-auto max-w-3xl px-6 py-8 text-ink">
       <style>{`
         @page { size: A4; margin: 12mm; }
         @media print {
@@ -50,12 +52,12 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
           .break-avoid { break-inside: avoid; }
         }
       `}</style>
-      <header className="flex items-baseline justify-between border-b-2 border-[var(--color-ink)] pb-2">
-        <h1 className="font-display text-2xl">The week · {formatWeekRange(weekOf)}</h1>
-        <span className="noprint text-[12px] uppercase tracking-[0.06em] text-[var(--color-muted)]">Ctrl/Cmd + P to print</span>
+      <header className="flex items-center justify-between gap-4 border-b-2 border-ink pb-2">
+        <h1 className="font-display text-2xl leading-tight">{formatWeekRange(weekOf)}</h1>
+        <PrintButton />
       </header>
       {trips.map((t) => (
-        <p key={t.id} className="mt-2 text-[12px] font-medium text-[var(--color-terra)]">
+        <p key={t.id} className="mt-2 text-[13px] font-medium text-brand">
           {tripSummary(t)}
         </p>
       ))}
@@ -66,9 +68,9 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
         const slots = ALL_SLOTS.filter((s) => s !== "snack" || meals.some((m) => m.slot === "snack"));
         const printDays = days.filter((d) => !(isoDow(d) === 6 && !meals.some((m) => m.planned_for === d)));
         return (
-          <table className="mt-4 w-full border-collapse text-[12px]">
+          <table className="mt-4 w-full border-collapse text-[13px]">
             <thead>
-              <tr className="text-left text-[10px] uppercase tracking-[0.16em] text-[var(--color-muted)]">
+              <tr className="text-left text-xs text-muted">
                 <th className="w-24 py-1 pr-2">Day</th>
                 {slots.map((s) => (
                   <th key={s} className="py-1 pr-2">{SLOT_LABEL[s]}</th>
@@ -79,23 +81,23 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
               {printDays.map((d) => {
                 const ms = meals.filter((m) => m.planned_for === d);
                 return (
-                  <tr key={d} className="break-avoid border-t border-[var(--color-line)] align-top">
-                    <td className="py-2 pr-2 font-display text-sm">{formatDayLong(d).replace(/ \d+ \w+$/, "")}<br /><span className="text-[10px] text-[var(--color-muted)]">{d.slice(5)}</span></td>
+                  <tr key={d} className="break-avoid border-t border-line align-top">
+                    <td className="py-2 pr-2 font-semibold text-sm">{formatDayLong(d).replace(/ \d+ \w+$/, "")}<br /><span className="text-xs text-muted">{formatWeekLabel(d)}</span></td>
                     {slots.map((s) => (
                       <td key={s} className="py-2 pr-2">
                         {ms.filter((m) => m.slot === s).map((m) => {
                           const eaters = mealTravel(m, trips, withLeftovers.has(m.id)).eaters;
                           return (
                             <div key={m.id}>
-                              {m.leftover_of !== null && <span className="text-[var(--color-muted)]">Leftovers · </span>}
+                              {m.leftover_of !== null && <span className="text-muted">Leftovers: </span>}
                               {mealTitle(m, byId)}
-                              {eaters !== "both" && <span className="ml-1 text-[10px] text-[var(--color-muted)]"> ({eatersChip(eaters)})</span>}
-                              {m.note && <div className="text-[10px] italic text-[var(--color-muted)]">{m.note}</div>}
+                              {eaters !== "both" && <span className="ml-1 text-xs text-muted"> ({eatersChip(eaters)})</span>}
+                              {m.note && <div className="mt-0.5 text-xs font-medium text-ink">Note: {m.note}</div>}
                             </div>
                           );
                         })}
                         {s === "lunch" && packShort(lunchAway(lunch, d, travellersAt(trips, d, "lunch"))) && (
-                          <div className="text-[10px] uppercase tracking-[0.08em] text-[var(--color-terra)]">
+                          <div className="text-xs text-brand">
                             {packShort(lunchAway(lunch, d, travellersAt(trips, d, "lunch")))}
                           </div>
                         )}
@@ -109,17 +111,17 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
         );
       })()}
 
-      <h2 className="mt-8 border-b-2 border-[var(--color-ink)] pb-1 font-display text-xl">Shopping list</h2>
+      <h2 className="mt-8 border-b-2 border-ink pb-1 font-semibold text-xl">Shopping list</h2>
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-[var(--color-muted)]">Not built yet — tap “Build from plan” on the Grocery tab.</p>
+        <p className="mt-2 text-sm text-muted">Nothing on the list yet.</p>
       ) : (
-        <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-4 text-[12px] sm:grid-cols-3">
+        <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-4 text-[13px] sm:grid-cols-3">
           {SHOP_ORDER.filter((s) => byShop.has(s)).map((s) => (
             <section key={s} className="break-avoid">
-              <h3 className="text-[12px] uppercase tracking-[0.06em] text-[var(--color-terra)]">{SHOP_LABEL[s]}</h3>
+              <h3 className="text-[13px] text-brand">{SHOP_LABEL[s]}</h3>
               {CATEGORY_ORDER.filter((c) => byShop.get(s)!.has(c)).map((c) => (
                 <div key={c} className="mt-1.5">
-                  <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--color-muted)]">{CATEGORY_LABEL[c]}</div>
+                  <div className="text-xs text-muted">{CATEGORY_LABEL[c]}</div>
                   <ul>
                     {byShop.get(s)!.get(c)!.map((r, i) => {
                       // Same buyable-units translation the live list uses.
@@ -132,12 +134,12 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
                       });
                       return (
                         <li key={i} className="flex gap-1.5 leading-snug">
-                          <span className="inline-block h-3 w-3 shrink-0 translate-y-0.5 rounded-sm border border-[var(--color-ink)]" aria-hidden />
+                          <span className="inline-block h-3 w-3 shrink-0 translate-y-0.5 rounded-sm border border-ink" aria-hidden />
                           <span>
                             {d.qty && <span className="tabular-nums font-medium">{d.qty} </span>}
                             {d.unit && <span>{d.unit} </span>}
                             {d.name}
-                            {d.note && <span className="text-[10px] text-[var(--color-muted)]"> · {d.note}</span>}
+                            {d.note && <span className="text-xs text-muted">, {d.note}</span>}
                           </span>
                         </li>
                       );
@@ -149,8 +151,8 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
           ))}
         </div>
       )}
-      <footer className="mt-8 text-[10px] uppercase tracking-[0.16em] text-[var(--color-faint)]">
-        Giggly Gadget · plate split Johnny 3 : Lydia 2 on protein and grains · vegetables equal · pantry staples not listed
+      <footer className="mt-8 text-xs text-faint">
+        Plates: Johnny 3 parts, Lydia 2 parts on protein and grains, vegetables equal. Pantry staples are not listed.
       </footer>
     </main>
   );

@@ -1,51 +1,33 @@
+// App icons: Giggle the egg on speckled cobalt. Same artwork as components/ui/Yolk.tsx.
+// Run from the repo root: node scripts/gen-icons.mjs
 import sharp from "sharp";
-import { writeFile } from "node:fs/promises";
 
-// Maskable PWA icons want their main artwork inside the "safe zone" — a centered
-// circle of diameter = 0.8 × the icon edge. We respect that.
+const WHITE =
+  "M58 6c17-4 33 3 42 17 6 9 15 13 16 28 1 14-8 20-11 32-4 16-19 28-37 28-14 0-21-7-33-8C18 101 4 90 4 72c0-12 8-17 9-29C14 24 33 11 58 6Z";
 
+// Maskable icons keep their artwork inside a centred circle 0.8 of the edge wide.
 function svg(size) {
-  const bg = "#faf5ea";       // background_color from manifest
-  const accent = "#1a1612";   // dark warm
-  const fork = "#d97757";     // accent — warm terracotta
-  const cx = size / 2;
-  const cy = size / 2;
-  // Safe area circle diameter (for reference): size * 0.8
-
-  // Render a stylized chef's hat + steam wisp using primitives.
-  // Hat band y, hat puff radius, etc. scale off size.
-  const bandH = size * 0.10;
-  const bandY = size * 0.62;
-  const puffR = size * 0.13;
-
-  return `
-<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-  <rect width="${size}" height="${size}" fill="${bg}"/>
-  <!-- chef hat puff -->
-  <circle cx="${cx - puffR * 1.2}" cy="${cy - puffR * 0.3}" r="${puffR * 1.05}" fill="${accent}"/>
-  <circle cx="${cx + puffR * 1.2}" cy="${cy - puffR * 0.3}" r="${puffR * 1.05}" fill="${accent}"/>
-  <circle cx="${cx}" cy="${cy - puffR * 1.1}" r="${puffR * 1.25}" fill="${accent}"/>
-  <!-- chef hat band -->
-  <rect x="${cx - puffR * 1.8}" y="${bandY}" width="${puffR * 3.6}" height="${bandH}" rx="${bandH * 0.15}" fill="${accent}"/>
-  <!-- steam wisp -->
-  <path d="M ${cx - puffR * 0.4} ${cy - puffR * 2.6}
-           q ${puffR * 0.5} ${-puffR * 0.5} 0 ${-puffR}
-           q ${-puffR * 0.5} ${-puffR * 0.5} 0 ${-puffR}"
-        stroke="${fork}" stroke-width="${size * 0.022}" stroke-linecap="round" fill="none"/>
+  const specks = [[30, 40, 5], [96, 22, 3], [170, 48, 6], [240, 24, 4], [330, 44, 5], [420, 22, 4], [482, 70, 5], [24, 130, 4], [486, 180, 4], [18, 250, 6], [494, 300, 5], [28, 372, 4], [470, 400, 6], [60, 460, 5], [150, 492, 4], [262, 484, 5], [366, 494, 4], [450, 474, 3]];
+  const small = size <= 48;
+  const egg = small ? 460 : 372;
+  const off = (512 - egg) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1f3fc4"/>
+  ${small ? "" : specks.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity=".42"/>`).join("")}
+  <g transform="translate(${off} ${off}) scale(${egg / 120})">
+    <path d="${WHITE}" fill="#fff"/>
+    <circle cx="60" cy="59" r="32" fill="#ffc22e"/>
+    ${small ? "" : `<path d="M37 47c4-9 12-14 21-14" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".75"/>
+    <ellipse cx="42" cy="66" rx="5.5" ry="3.5" fill="#ff9a4d" opacity=".75"/><ellipse cx="78" cy="66" rx="5.5" ry="3.5" fill="#ff9a4d" opacity=".75"/>`}
+    <g stroke="#101b4b" stroke-width="${small ? 6 : 3.8}" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M43 57c2.5-3.5 6.5-3.5 9 0M68 57c2.5-3.5 6.5-3.5 9 0"/>
+      <path d="M50 66h20c0 7-4.4 11.5-10 11.5S50 73 50 66Z" fill="#101b4b"/>
+    </g>
+  </g>
 </svg>`;
 }
 
-async function gen(size, out) {
-  const buf = Buffer.from(svg(size));
-  await sharp(buf).png().toFile(out);
-  console.log(`wrote ${out}`);
+for (const [size, out] of [[192, "icon-192.png"], [512, "icon-512.png"], [180, "apple-touch-icon.png"], [32, "favicon-32.png"], [16, "favicon-16.png"], [32, "favicon.ico"]]) {
+  await sharp(Buffer.from(svg(size))).png().toFile(`public/${out}`);
+  console.log(`wrote public/${out}`);
 }
-
-await gen(192, "public/icon-192.png");
-await gen(512, "public/icon-512.png");
-await gen(180, "public/apple-touch-icon.png");
-await gen(32, "public/favicon-32.png");
-await gen(16, "public/favicon-16.png");
-
-// Write a 32x32 ICO-compatible PNG named favicon.ico (browsers accept PNG-in-ICO container, but PNG works for modern)
-await gen(32, "public/favicon.ico");

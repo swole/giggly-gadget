@@ -83,7 +83,7 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 /** "Aug 24" */
 export function formatWeekLabel(ymd: Ymd): string {
   const dt = toUtc(ymd);
-  return `${MONTH_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+  return `${dt.getUTCDate()} ${MONTH_SHORT[dt.getUTCMonth()]}`;
 }
 
 /** "Mon 24" */
@@ -97,13 +97,18 @@ export function formatDayLong(ymd: Ymd): string {
   return `${DAY_LONG[isoDow(ymd)]} ${dt.getUTCDate()} ${MONTH_SHORT[dt.getUTCMonth()]}`;
 }
 
-/** "Aug 24 – 30" or "Aug 31 – Sep 6" */
+/** "24 – 30 Aug" or "31 Aug – 6 Sep" */
 export function formatWeekRange(monday: Ymd): string {
   const sun = addDays(monday, 6);
   const a = toUtc(monday);
   const b = toUtc(sun);
   if (a.getUTCMonth() === b.getUTCMonth()) {
-    return `${MONTH_SHORT[a.getUTCMonth()]} ${a.getUTCDate()} – ${b.getUTCDate()}`;
+    return `${a.getUTCDate()} – ${b.getUTCDate()} ${MONTH_SHORT[a.getUTCMonth()]}`;
   }
   return `${formatWeekLabel(monday)} – ${formatWeekLabel(sun)}`;
+}
+
+/** When this page was put together, so a screen restored from memory knows how old it is. */
+export function serverNow(): number {
+  return Date.now();
 }

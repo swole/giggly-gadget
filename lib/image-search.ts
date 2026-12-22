@@ -3,7 +3,7 @@
 // search where TheMealDB's ~300-recipe set fell apart.
 //
 // Strategy:
-//   1. Search Pexels with the recipe title (Pexels ranks by relevance)
+//   1. Search Pexels with the recipe title, brackets off, plus "food"
 //   2. Search Pexels with cuisine + "food" as fallback
 //   3. Return null — UI uses the cuisine-themed gradient placeholder
 //
@@ -45,7 +45,9 @@ export async function findRecipeImage(
   title: string,
   cuisine: string | null
 ): Promise<string | null> {
-  const direct = await searchPexels(title);
+  // "food" keeps a name or a place in the title from finding a portrait or a shopfront.
+  const plain = title.replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim() || title;
+  const direct = await searchPexels(`${plain} food`);
   if (direct) return direct;
 
   if (cuisine) {

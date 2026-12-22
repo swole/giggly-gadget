@@ -351,13 +351,15 @@ export async function fetchYouTube(id: string): Promise<VideoInfo> {
   if (typeof vd.shortDescription === "string" && vd.shortDescription.trim()) info.description = vd.shortDescription.trim();
   if (typeof vd.lengthSeconds === "string" || typeof vd.lengthSeconds === "number") info.duration_s = Number(vd.lengthSeconds) || null;
 
-  // Prefer the big thumbnail when YouTube has one (HEAD is cheap; 404 means it does not exist).
+  // Prefer the best thumbnail YouTube has: the upright one of a Short, then the big one
+  // (HEAD is cheap; 404 means it does not exist). A Short's wide one is mostly blurred bars.
   try {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), 3_000);
-    const head = await fetch(`https://i.ytimg.com/vi/${id}/maxresdefault.jpg`, { method: "HEAD", signal: controller.signal });
+    const urls = ["oardefault", "maxresdefault"].map((n) => `https://i.ytimg.com/vi/${id}/${n}.jpg`);
+    const heads = await Promise.all(urls.map((u) => fetch(u, { method: "HEAD", signal: controller.signal }).then((r) => r.ok, () => false)));
     clearTimeout(t);
-    if (head.ok) info.thumbnail_url = `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+    info.thumbnail_url = urls.find((_, i) => heads[i]) ?? info.thumbnail_url;
   } catch {}
 
   // 4. Captions — best effort. Datacenter IPs are sometimes refused; the description alone is still useful.

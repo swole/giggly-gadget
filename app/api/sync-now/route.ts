@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncRecipesFromNotion } from "@/lib/notion-sync";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -8,6 +9,7 @@ export async function POST(req: NextRequest) {
   try {
     const force = new URL(req.url).searchParams.get("force") === "1";
     const result = await syncRecipesFromNotion({ force });
+    bustRecipes();
     return NextResponse.json(result);
   } catch (e) {
     return NextResponse.json(

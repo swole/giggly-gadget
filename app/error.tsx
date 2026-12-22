@@ -2,28 +2,26 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { Yolk } from "@/components/ui/Yolk";
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
   }, [error]);
   return (
-    <main className="relative z-10 mx-auto max-w-2xl px-4 pt-14 text-center sm:px-6">
-      <div className="text-4xl">🫕</div>
-      <h1 className="font-display-italic mt-3 text-3xl text-[var(--color-ink)]">That boiled over.</h1>
-      <p className="mt-2 text-sm text-[var(--color-muted)]">Something went wrong loading this screen. Usually a retry fixes it.</p>
+    <main className="mx-auto max-w-md px-6 pt-20 text-center">
+      <Yolk mood="wow" size={120} className="mx-auto drop-shadow-[0_10px_14px_rgb(16_27_75/0.18)]" />
+      <h1 className="font-display mt-4 text-3xl text-ink">That boiled over.</h1>
+      <p className="mt-2 text-[15px] text-muted">This screen did not load. Trying again usually fixes it.</p>
       <div className="mt-6 flex items-center justify-center gap-3">
-        <button
-          onClick={reset}
-          className="rounded-full bg-[var(--color-ink)] px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--color-cream)] active:scale-[0.98]"
-        >
+        <button onClick={reset} className="btn btn-primary">
           Try again
         </button>
-        <Link href="/" className="rounded-full border border-[var(--color-line)] px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-[var(--color-muted)]">
+        <Link href="/" className="btn btn-quiet">
           Kitchen
         </Link>
       </div>
-      {error.digest && <p className="mt-6 text-[10px] text-[var(--color-faint)]">ref {error.digest}</p>}
+      {error.digest && <p className="mt-6 text-xs text-faint">Error {error.digest}</p>}
     </main>
   );
 }

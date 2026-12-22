@@ -7,6 +7,7 @@
 
 import type { PlannerRecipe, Slot } from "./types";
 import type { ProteinClass } from "./constraints";
+import type { RecipeStatus } from "@/lib/library/status";
 
 export type RollFilters = {
   /**
@@ -27,7 +28,12 @@ export type RollFilters = {
   favourites?: boolean;
   /** rating = 5 exactly; half-stars (4.5) do not count. */
   fiveStar?: boolean;
+  /** Only dishes never eaten, or only go-tos (lib/library/status.ts). */
+  status?: "new" | "goto" | null;
 };
+
+/** The randomizer reads the household status when the caller has it. */
+export type RollRecipe = PlannerRecipe & { status?: RecipeStatus; stats?: { last: string | null } };
 
 export type RollCell = { planned_for: string; slot: Slot };
 export type RollPick = { planned_for: string; slot: Slot; recipe_id: string };
@@ -46,7 +52,7 @@ export const ROLL_SLOT_MEAL_TYPES: Record<Slot, string[]> = {
   snack: ["Snack"],
 };
 
-export function matchesFilters(r: PlannerRecipe, f: RollFilters): boolean {
+export function matchesFilters(r: RollRecipe, f: RollFilters): boolean {
   // The household has spoken: dishes rated 2 or below never roll again.
   if (r.rating !== null && r.rating <= 2) return false;
   if (f.source) {
@@ -63,11 +69,12 @@ export function matchesFilters(r: PlannerRecipe, f: RollFilters): boolean {
   if (f.wantToTry && !r.want_to_try) return false;
   if (f.favourites && !((r.rating ?? 0) >= 4)) return false;
   if (f.fiveStar && !((r.rating ?? 0) >= 5)) return false;
+  if (f.status && r.status !== f.status) return false;
   return true;
 }
 
 /** Theme filter only — slot matching happens per cell. */
-export function filterPool(recipes: PlannerRecipe[], f: RollFilters): PlannerRecipe[] {
+export function filterPool<T extends RollRecipe>(recipes: T[], f: RollFilters): T[] {
   return recipes.filter((r) => matchesFilters(r, f));
 }
 
@@ -128,11 +135,11 @@ export type RollResult = {
  * - never repeats a recipe within the week if an alternative exists
  * - keeps chicken ≤ 1 and prawn/seafood ≤ 2 (counting `keepMeals`) unless a cell has no other option
  * - boosts oily fish until the week reaches ≥ 3
- * - nudges away from dishes made in the last 10 days
+ * - nudges away from dishes eaten in the last 10 days (by the plan, or marked cooked)
  */
 export function rollCells(opts: {
   cells: RollCell[];
-  recipes: PlannerRecipe[];
+  recipes: RollRecipe[];
   filters: RollFilters;
   classByRecipe: Record<string, ProteinClass[]>;
   keepMeals: KeepMeal[];
@@ -172,7 +179,8 @@ export function rollCells(opts: {
       let w = 1;
       const cls = new Set(classByRecipe[r.id] ?? []);
       if (counts.oily < OILY_FLOOR && cls.has("oily_fish")) w *= 4;
-      if (opts.today && r.last_made && daysBetween(opts.today, r.last_made) <= 10) w *= 0.3;
+      const last = [r.last_made, r.stats?.last].filter((d): d is string => !!d).sort().pop();
+      if (opts.today && last && daysBetween(opts.today, last) <= 10) w *= 0.3;
       // Ratings bite: 4★ 1.5× · 4.5★ 2× · 5★ 2.5×; a 2.5 limps at half weight (≤2 never reaches the pool).
       if (r.rating !== null) {
         if (r.rating >= 4) w *= r.rating - 2.5;

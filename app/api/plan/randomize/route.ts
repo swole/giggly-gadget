@@ -4,7 +4,7 @@ import { isValidYmd, todayInTz, weekDates, weekMondayOf } from "@/lib/week";
 import { parseSlot, type PlannedMeal, type Slot } from "@/lib/plan/types";
 import { rollCells, type RollCell, type RollFilters } from "@/lib/plan/randomize";
 import { weekConstraintStatus } from "@/lib/plan/constraints";
-import { listPlannerRecipes } from "@/lib/plan/queries";
+import { listLibrary } from "@/lib/library/queries";
 import { analyseRecipes } from "@/lib/plan/analysis";
 import { plannerGate, roleFromRequest } from "@/lib/role.server";
 import { labelFor } from "@/lib/role";
@@ -35,6 +35,7 @@ function parseFilters(f: RollFilters | undefined): RollFilters {
   if (f.wantToTry === true) out.wantToTry = true;
   if (f.favourites === true) out.favourites = true;
   if (f.fiveStar === true) out.fiveStar = true;
+  if (f.status === "new" || f.status === "goto") out.status = f.status;
   return out;
 }
 
@@ -123,7 +124,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const [recipes, analysis] = await Promise.all([listPlannerRecipes(), analyseRecipes(null)]);
+  const [recipes, analysis] = await Promise.all([listLibrary(), analyseRecipes(null)]);
   const { picks, unfilled, pool } = rollCells({
     cells,
     recipes,

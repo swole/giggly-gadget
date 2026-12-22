@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       if (video?.platform === "instagram" || video?.platform === "facebook") {
         return NextResponse.json(
           {
-            error: `${platformLabel(video.platform)} does not let apps read posts. Copy the caption (tap ··· → Copy) and use Paste text, or screenshot the recipe and use Photo.`,
+            error: `${platformLabel(video.platform)} does not let apps read posts. Copy the caption and paste it here, or use a screenshot.`,
           },
           { status: 422 },
         );
@@ -88,13 +88,13 @@ export async function POST(req: NextRequest) {
         if (info.linked_recipe) {
           warnings.push(`Used the written recipe the video links to (${new URL(info.linked_recipe.url).hostname.replace(/^www\./, "")}).`);
         } else if (!info.description && !info.transcript) {
-          warnings.push("Only the video title was readable — quantities below are Claude's best reconstruction. Check them against the video.");
+          warnings.push("Only the video title was readable, so the amounts are estimates. Check them against the video.");
         } else if (!info.transcript && video.platform === "youtube") {
-          warnings.push("Worked from the video description (YouTube does not hand out captions). Amounts it leaves out are estimates — check against the video.");
+          warnings.push("Worked from the video description (YouTube does not hand out captions). Amounts it leaves out are estimates. Check against the video.");
         } else if (video.platform === "tiktok") {
           warnings.push(
             /\d/.test(info.description ?? "")
-              ? "From the TikTok caption — amounts the caption leaves out are estimates. Check against the video."
+              ? "From the TikTok caption. Amounts the caption leaves out are estimates. Check against the video."
               : "The caption has no amounts, so this is Claude's typical version of the dish. For the creator's exact recipe, screenshot it from the video and use Photo.",
           );
         }
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
       content = buildUserText({ kind: "text", text: text.slice(0, 40_000) });
     } else if (src.kind === "image") {
       if (!src.data_base64 || src.data_base64.length > MAX_IMAGE_B64) {
-        return NextResponse.json({ error: "Image too large — try a smaller photo" }, { status: 400 });
+        return NextResponse.json({ error: "That photo is too large. Try a smaller one." }, { status: 400 });
       }
       if (!["image/jpeg", "image/png", "image/webp"].includes(src.media_type)) {
         return NextResponse.json({ error: "Unsupported image type" }, { status: 400 });
@@ -170,14 +170,14 @@ export async function POST(req: NextRequest) {
     }
     const draft = msg.parsed_output;
     if (!draft) {
-      return NextResponse.json({ error: "Could not structure that recipe — try pasting cleaner text" }, { status: 502 });
+      return NextResponse.json({ error: "That did not read as a recipe. Try pasting just the ingredients and method." }, { status: 502 });
     }
     if (media && media.platform !== "web") draft.source_url = media.url;
     else if (src.kind === "url" && !draft.source_url) draft.source_url = src.url;
 
     const parsed = draft.ingredients.map((line) => parseIngredient(`- ${line}`));
     const unparsed = parsed.filter((p) => !p.scalable && !p.to_taste).length;
-    if (unparsed > 0) warnings.push(`${unparsed} ingredient line${unparsed === 1 ? "" : "s"} will not scale — fix the quantity or mark "to taste".`);
+    if (unparsed > 0) warnings.push(`${unparsed} ingredient line${unparsed === 1 ? "" : "s"} will not scale. Add an amount, or write "to taste".`);
 
     const out: Ok = {
       draft,

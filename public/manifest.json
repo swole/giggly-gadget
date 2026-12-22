@@ -4,8 +4,8 @@
   "description": "What's for dinner? Plan the week, cook from the kitchen view, shop from the list.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7efdc",
-  "theme_color": "#f7efdc",
+  "background_color": "#1f3fc4",
+  "theme_color": "#1f3fc4",
   "icons": [
     {
       "src": "/icon-192.png",

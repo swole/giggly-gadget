@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { notionClient } from "@/lib/notion";
 import { secretGate } from "@/lib/role.server";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
     await new Promise((res) => setTimeout(res, 350));
   }
 
+  bustRecipes();
   return NextResponse.json({ total, cleared, failures });
 }
 

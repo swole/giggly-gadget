@@ -49,10 +49,10 @@ describe("addDays / weekDates / isoDow", () => {
 });
 
 describe("formatting", () => {
-  test("formatWeekLabel", () => expect(formatWeekLabel("2026-08-24")).toBe("Aug 24"));
+  test("formatWeekLabel", () => expect(formatWeekLabel("2026-08-24")).toBe("24 Aug"));
   test("formatDayLabel", () => expect(formatDayLabel("2026-08-24")).toBe("Mon 24"));
-  test("formatWeekRange same month", () => expect(formatWeekRange("2026-08-24")).toBe("Aug 24 – 30"));
-  test("formatWeekRange across months", () => expect(formatWeekRange("2026-08-31")).toBe("Aug 31 – Sep 6"));
+  test("formatWeekRange same month", () => expect(formatWeekRange("2026-08-24")).toBe("24 – 30 Aug"));
+  test("formatWeekRange across months", () => expect(formatWeekRange("2026-08-31")).toBe("31 Aug – 6 Sep"));
 });
 
 describe("isValidYmd", () => {

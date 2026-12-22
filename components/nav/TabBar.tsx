@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ROLE_LABEL } from "@/lib/role";
@@ -10,6 +10,7 @@ import { RoleSheet } from "@/components/role/RolePicker";
 import { tabsFor } from "@/components/nav/tabs";
 import { useNavHotkeys } from "@/components/nav/useNavHotkeys";
 import { ShortcutsSheet } from "@/components/nav/ShortcutsSheet";
+import { OPEN_PERSON } from "@/components/ui/PersonButton";
 
 export function TabBar() {
   const role = useRole();
@@ -17,17 +18,25 @@ export function TabBar() {
   const pathname = usePathname() ?? "/";
   const [switching, setSwitching] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  // The tab just tapped lights up at once, before its page has arrived.
+  const [tapped, setTapped] = useState<{ index: number; from: string } | null>(null);
 
   // Cook mode is full-screen; no chrome, and it owns arrows + space. No bar (and no
   // hotkeys) until a role is chosen either.
   const inCookMode = /^\/recipes\/[^/]+\/cook/.test(pathname);
-  const showBar = !!role && !inCookMode;
+  const inDeck = pathname === "/recipes/sort";
+  const showBar = !!role && !inCookMode && !inDeck;
 
   const tabs = useMemo(() => tabsFor(role), [role]);
   const hrefs = useMemo(() => tabs.map((t) => t.href), [tabs]);
   const openPerson = useCallback(() => setSwitching(true), []);
   const closePerson = useCallback(() => setSwitching(false), []);
   const closeShortcuts = useCallback(() => setShortcuts(false), []);
+
+  useEffect(() => {
+    window.addEventListener(OPEN_PERSON, openPerson);
+    return () => window.removeEventListener(OPEN_PERSON, openPerson);
+  }, [openPerson]);
 
   const onHotkey = useCallback(
     (action: HotkeyAction) => {
@@ -43,62 +52,52 @@ export function TabBar() {
 
   if (!showBar) return null;
 
+  const here = tabs.findIndex((t) => t.match(pathname));
+  const active = tapped && tapped.from === pathname ? tapped.index : here;
+
   return (
     <>
       <nav
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-[var(--color-line)]/70 bg-[var(--color-card)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--color-card)]/85 print:hidden"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-line-soft bg-card pb-[env(safe-area-inset-bottom)] print:hidden"
         aria-label="Primary"
       >
-        <div className="mx-auto flex max-w-2xl items-stretch justify-between px-2">
+        <div className="relative mx-auto flex max-w-xl items-stretch">
+          {/* The yolk slides to wherever you are. */}
+          {active >= 0 && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute left-0 top-1.5 flex justify-center transition-transform duration-300 ease-[cubic-bezier(0.3,1.4,0.5,1)]"
+              style={{ width: `${100 / tabs.length}%`, transform: `translateX(${active * 100}%)` }}
+            >
+              <span className="h-8 w-14 bg-yolk" style={{ borderRadius: "52% 48% 46% 54% / 58% 54% 46% 42%" }} />
+            </span>
+          )}
           {tabs.map((t, i) => {
-            const active = t.match(pathname);
+            const on = i === active;
             const digit = hotkeyDigit(i);
             return (
               <Link
                 key={t.href}
                 href={t.href}
-                aria-current={active ? "page" : undefined}
-                className={`flex flex-1 flex-col items-center gap-1 py-2 text-[11px] uppercase tracking-[0.05em] transition-colors ${
-                  active ? "text-[var(--color-terra)]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                prefetch
+                onClick={() => setTapped({ index: i, from: pathname })}
+                aria-current={i === here ? "page" : undefined}
+                className={`relative flex min-h-[3.75rem] flex-1 flex-col items-center justify-start gap-0.5 pt-2.5 text-xs transition-colors ${
+                  on ? "font-bold text-ink" : "font-medium text-muted hover:text-ink"
                 }`}
               >
-                <span className={active ? "" : "opacity-80"} aria-hidden>
-                  {t.icon({ size: 20 })}
-                </span>
+                <span aria-hidden>{t.icon({ size: 24 })}</span>
                 <span className="flex items-baseline gap-1">
-                  <span className={active ? "font-semibold" : ""}>{t.label}</span>
+                  {t.label}
                   {digit && <Digit>{digit}</Digit>}
                 </span>
-                <span
-                  className={`mt-0.5 h-0.5 w-6 rounded-full ${active ? "bg-[var(--color-terra)]" : "bg-transparent"}`}
-                  aria-hidden
-                />
               </Link>
             );
           })}
-          <button
-            onClick={openPerson}
-            className="flex flex-col items-center gap-1 px-2 py-2 text-[11px] uppercase tracking-[0.05em] text-[var(--color-muted)] hover:text-[var(--color-ink)]"
-            aria-label={`Signed in as ${ROLE_LABEL[role]}. Switch person.`}
-          >
-            <span className="font-display flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-ink)] text-[11px] leading-none text-[var(--color-cream)]">
-              {ROLE_LABEL[role][0]}
-            </span>
-            <span className="flex items-baseline gap-1">
-              <span>{ROLE_LABEL[role]}</span>
-              {hotkeyDigit(tabs.length) && <Digit>{hotkeyDigit(tabs.length)}</Digit>}
-            </span>
-            <span className="mt-0.5 h-0.5 w-6" aria-hidden />
-          </button>
         </div>
       </nav>
-      {switching && (
-        <RoleSheet title="Switch person" subtitle="Who is using this phone?" onClose={closePerson} />
-      )}
-      {shortcuts && (
-        <ShortcutsSheet tabs={tabs} personLabel={ROLE_LABEL[role]} onClose={closeShortcuts} />
-      )}
+      {switching && <RoleSheet title="Who is this?" subtitle="Switch person on this phone." onClose={closePerson} />}
+      {shortcuts && <ShortcutsSheet tabs={tabs} personLabel={ROLE_LABEL[role]} onClose={closeShortcuts} />}
     </>
   );
 }
@@ -106,7 +105,7 @@ export function TabBar() {
 /** The shortcut number, footnote-style beside the label, only where there is a keyboard. */
 function Digit({ children }: { children: React.ReactNode }) {
   return (
-    <span aria-hidden className="kbd-hint relative -top-1 font-mono text-[9px] leading-none text-[var(--color-faint)]">
+    <span aria-hidden className="kbd-hint relative -top-1 text-[10px] font-medium leading-none text-faint">
       {children}
     </span>
   );

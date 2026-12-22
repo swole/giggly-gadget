@@ -103,7 +103,7 @@ export function displayGroceryRow(row: RowInput): DisplayRow {
   const prep = name.match(PREP_RE);
   if (prep && qtyMin !== null && (isCount(unit) || ["tsp", "tbsp", "cup"].includes(unit ?? ""))) {
     const amount = unit ? `${fmt(qtyMin, qtyMax)} ${unit}` : fmt(qtyMin, qtyMax);
-    note = note ? `${amount} ${prep[1]} · ${note}` : `${amount} ${prep[1]}`;
+    note = note ? `${amount} ${prep[1]}, ${note}` : `${amount} ${prep[1]}`;
     return { qty: "", unit: null, name: prep[2], note };
   }
 
@@ -154,5 +154,5 @@ export function displayGroceryRow(row: RowInput): DisplayRow {
 }
 
 function joinNote(first: string, rest: string | null): string {
-  return rest ? `${first} · ${rest}` : first;
+  return rest ? `${first}, ${rest}` : first;
 }

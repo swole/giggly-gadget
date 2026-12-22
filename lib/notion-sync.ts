@@ -5,6 +5,7 @@ import { supabaseAdmin } from "./supabase/server";
 import { blocksToMarkdown } from "./notion-blocks";
 import { parseIngredients } from "./ingredients/parse";
 import { findRecipeImage } from "./image-search";
+import { expiringImage } from "./images";
 
 type AnyProp = Record<string, unknown>;
 
@@ -218,7 +219,7 @@ type NotionPageLite = { id: string; last_edited_time: string; properties: AnyPro
 /** An external page cover is the most deliberate image signal (set by the app for video imports, or by hand in Notion). Notion-hosted `file` covers expire hourly, so they are ignored. */
 function externalCoverUrl(cover: NotionCover | undefined): string | null {
   const u = cover?.type === "external" ? cover.external?.url : null;
-  return u && /^https:\/\//.test(u) ? u : null;
+  return u && /^https:\/\//.test(u) && !expiringImage(u) ? u : null;
 }
 type PriorState = { notion_updated_at: string | null; image_url: string | null } | undefined;
 
@@ -242,7 +243,7 @@ async function upsertNotionPage(
   // Auto-enrich with a stock food photo for new recipes (or those still
   // missing an image). Don't overwrite an existing image_url — Johnny may
   // have hand-picked one or improved a placeholder.
-  let imageUrl: string | null = externalCoverUrl(page.cover) ?? prior?.image_url ?? null;
+  let imageUrl: string | null = externalCoverUrl(page.cover) ?? (expiringImage(prior?.image_url) ? null : (prior?.image_url ?? null));
   if (!imageUrl) {
     imageUrl = await findRecipeImage(title, cuisine);
   }

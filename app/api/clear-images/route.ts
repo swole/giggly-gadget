@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { secretGate } from "@/lib/role.server";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 
@@ -15,6 +16,7 @@ export async function POST(req: NextRequest) {
     .update({ image_url: null }, { count: "exact" })
     .not("image_url", "is", null);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  bustRecipes();
   return NextResponse.json({ ok: true, cleared: count ?? 0 });
 }
 

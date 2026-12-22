@@ -1,6 +1,8 @@
 // Server-side per-recipe facts the planner and kitchen render: protein class (for the
 // weekly floors/caps), the J/L protein grams note, and prep-ahead hints.
+import { unstable_cache } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { RECIPES_TAG } from "@/lib/cache-tags";
 import { classifyProtein, type ProteinClass } from "./constraints";
 import { prepHints, proteinSplit } from "./hints";
 
@@ -29,32 +31,19 @@ async function allIngredients(supa: ReturnType<typeof supabaseAdmin>, ids: strin
   return out;
 }
 
-// The all-recipes analysis (every /plan request) reads ~190 recipe bodies + ~2,300 ingredient rows.
-// Recipes only change when the sync runs, so cache per server instance for a few minutes, keyed by
-// the newest synced_at + row count (cheap query) so a fresh sync invalidates it immediately.
-let allCache: { key: string; at: number; value: RecipeAnalysis } | null = null;
-const ALL_TTL_MS = 10 * 60 * 1000;
-
-async function analysisVersion(supa: ReturnType<typeof supabaseAdmin>): Promise<string> {
-  const [{ data: newest }, { count }] = await Promise.all([
-    supa.from("recipes").select("synced_at").order("synced_at", { ascending: false }).limit(1).maybeSingle(),
-    supa.from("recipes").select("id", { count: "exact", head: true }),
-  ]);
-  return `${(newest as { synced_at?: string } | null)?.synced_at ?? ""}|${count ?? 0}`;
-}
+// Reads every recipe body and ~2,000 ingredient rows, and only changes when a recipe does,
+// so it lives in the data cache until lib/cache-tags.ts clears it.
+const analyseAll = unstable_cache(() => analyseUncached(supabaseAdmin(), null), ["recipe-analysis-v1"], {
+  tags: [RECIPES_TAG],
+  revalidate: 900,
+});
 
 /** Analyse a set of recipes (or all when ids is null). */
 export async function analyseRecipes(ids: string[] | null): Promise<RecipeAnalysis> {
-  const supa = supabaseAdmin();
-  if (ids && ids.length === 0) return { classByRecipe: {}, proteinByRecipe: {}, hintsByRecipe: {} };
-  if (ids === null) {
-    const key = await analysisVersion(supa);
-    if (allCache && allCache.key === key && Date.now() - allCache.at < ALL_TTL_MS) return allCache.value;
-    const value = await analyseUncached(supa, null);
-    allCache = { key, at: Date.now(), value };
-    return value;
-  }
-  return analyseUncached(supa, ids);
+  const all = await analyseAll();
+  if (ids === null) return all;
+  const pick = <T,>(from: Record<string, T>) => Object.fromEntries(ids.filter((id) => id in from).map((id) => [id, from[id]]));
+  return { classByRecipe: pick(all.classByRecipe), proteinByRecipe: pick(all.proteinByRecipe), hintsByRecipe: pick(all.hintsByRecipe) };
 }
 
 async function analyseUncached(supa: ReturnType<typeof supabaseAdmin>, ids: string[] | null): Promise<RecipeAnalysis> {

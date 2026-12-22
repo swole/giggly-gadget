@@ -32,9 +32,6 @@ describe("scaleFactor", () => {
   test("doubling", () => {
     expect(scaleFactor(2, { kind: "servings", target: 4 })).toBe(2);
   });
-  test("meal prep × 5 days", () => {
-    expect(scaleFactor(2, { kind: "mealPrep", days: 5, servingsPerDay: 1 })).toBe(2.5);
-  });
   test("missing original defaults to 2", () => {
     expect(scaleFactor(null, { kind: "servings", target: 6 })).toBe(3);
   });

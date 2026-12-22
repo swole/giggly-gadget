@@ -1,386 +1,349 @@
 "use client";
 
+// Cooking, one step at a time, readable from across the hob. It opens on everything to get
+// out, then the steps; timers start from a tap on the time in the text.
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import type { ParsedIngredientRow, Recipe } from "@/lib/recipes";
-import { detectTimers } from "@/lib/timers";
 import { requestWakeLock } from "@/lib/wake-lock";
 import { renderInlineMd } from "@/lib/markdown";
 import { extractIngredientTips } from "@/lib/recipe-tips";
-import { formatRange } from "@/lib/scale";
 import { annotateAmounts } from "@/lib/cook/annotate";
+import { detectTimers } from "@/lib/timers";
+import { isPlanner } from "@/lib/role";
+import { useRole } from "@/components/role/RoleProvider";
+import { CookNote } from "@/components/kitchen/CookNote";
+import { Sheet } from "@/components/ui/Sheet";
+import { EmptyState, Yolk } from "@/components/ui/Yolk";
+import { ChevronLeftIcon, ChevronRightIcon, SpoonIcon, XIcon } from "@/components/icons";
+import { IngredientLine } from "./IngredientLine";
+import { RatingStars } from "./RatingStars";
 import { TimerChip } from "./TimerChip";
 import { TimerTray, type ActiveTimer } from "./TimerTray";
 
 // One AudioContext per page, created on the first timer tap (iOS only lets audio start from a gesture).
 let sharedAudio: AudioContext | null = null;
+type WithWebkit = typeof window & { webkitAudioContext?: typeof AudioContext };
+function audio(): AudioContext | null {
+  const AC = window.AudioContext || (window as WithWebkit).webkitAudioContext;
+  if (!sharedAudio && AC) sharedAudio = new AC();
+  void sharedAudio?.resume();
+  return sharedAudio;
+}
 
 type Props = {
   recipe: Recipe;
   steps: string[];
-  ingredients?: ParsedIngredientRow[];
+  /** Amounts already scaled for who is eating. */
+  ingredients: ParsedIngredientRow[];
+  /** "Johnny only" when the amounts were scaled. */
+  scaledFor: string | null;
+  plannedMealId: number | null;
+  note: string | null;
 };
 
-export function CookMode({ recipe, steps, ingredients = [] }: Props) {
-  const router = useRouter();
-  const plannedMealId = useSearchParams().get("pm");
-  const [stepIndex, setStepIndex] = useState(0);
+type Saved = { step: number; timers: ActiveTimer[]; out: number[] };
+
+export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId, note }: Props) {
+  const planner = isPlanner(useRole());
+  const reader = planner ? "planner" : "cook";
+  // 0 is "get these out"; the method starts at 1.
+  const first = ingredients.length > 0 || note ? 0 : 1;
+  const [step, setStep] = useState(first);
   const [timers, setTimers] = useState<ActiveTimer[]>([]);
-  const [marking, setMarking] = useState(false);
-  const [showIngredients, setShowIngredients] = useState(false);
-  const wakeRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const [out, setOut] = useState<number[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [peek, setPeek] = useState(false);
+  const last = steps.length;
+  const back = `/recipes/${recipe.id}${plannedMealId ? `?pm=${plannedMealId}` : ""}`;
 
-  // Mid-cook, the cook WILL switch to WhatsApp or the source video; mobile browsers
-  // discard background tabs freely. Keep the step in sessionStorage so a remount
-  // lands back on the same step, not on "Slice the tofu" with a pan on the fire.
-  const storageKey = `gg-cook-${recipe.id}:${plannedMealId ?? "solo"}`;
+  // Mid-cook the phone WILL go to WhatsApp or the video, and mobile browsers drop background
+  // tabs freely. Keep the place (and the timers) so a reload lands back on the same step.
+  const key = `gg-cook-v2-${recipe.id}:${plannedMealId ?? "solo"}`;
+  const restored = useRef(false);
   useEffect(() => {
-    // Restore-once from storage on mount — a deliberate one-shot sync from an
-    // external system, so the set-state-in-effect rule doesn't apply here.
     try {
-      const saved = sessionStorage.getItem(storageKey);
-      if (saved !== null) {
-        const n = Number(saved);
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (Number.isInteger(n) && n > 0) setStepIndex(Math.min(n, steps.length - 1));
+      const s = JSON.parse(sessionStorage.getItem(key) ?? "null") as Saved | null;
+      if (s) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of this tab's memory on mount
+        setStep(Math.max(first, Math.min(last, Number(s.step) || 0)));
+        setTimers(Array.isArray(s.timers) ? s.timers : []);
+        setOut(Array.isArray(s.out) ? s.out : []);
       }
     } catch {}
+    restored.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey]);
+  }, [key]);
   useEffect(() => {
+    if (!restored.current || done) return;
     try {
-      if (stepIndex > 0) sessionStorage.setItem(storageKey, String(stepIndex));
-      else sessionStorage.removeItem(storageKey);
+      sessionStorage.setItem(key, JSON.stringify({ step, timers, out } satisfies Saved));
     } catch {}
-  }, [stepIndex, storageKey]);
+  }, [key, step, timers, out, done]);
 
   useEffect(() => {
-    let cancelled = false;
+    let lock: { release: () => Promise<void> } | null = null;
+    let gone = false;
     async function acquire() {
-      const lock = await requestWakeLock();
-      if (cancelled) {
-        lock?.release();
-      } else {
-        wakeRef.current = lock;
-      }
+      const l = await requestWakeLock();
+      if (gone) void l?.release();
+      else lock = l;
     }
-    acquire();
+    void acquire();
     const onVis = () => {
-      if (document.visibilityState === "visible") acquire();
+      if (document.visibilityState === "visible") void acquire();
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
-      cancelled = true;
+      gone = true;
       document.removeEventListener("visibilitychange", onVis);
-      wakeRef.current?.release();
+      void lock?.release();
     };
   }, []);
 
+  const go = useCallback(
+    (by: 1 | -1) => {
+      setStep((i) => Math.max(first, Math.min(last, i + by)));
+      window.scrollTo({ top: 0 });
+    },
+    [first, last],
+  );
   useEffect(() => {
+    if (peek || done) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "ArrowRight" || e.key === " ") {
+      if (e.key === "ArrowRight" || (e.key === " " && !(e.target as HTMLElement).closest?.("button, a"))) {
         e.preventDefault();
-        setStepIndex((i) => Math.min(steps.length - 1, i + 1));
+        go(1);
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        setStepIndex((i) => Math.max(0, i - 1));
-      } else if (e.key === "Escape") {
-        setShowIngredients(false);
+        go(-1);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [steps.length]);
-
-  const currentStep = steps[stepIndex] ?? "";
-  const isLast = stepIndex === steps.length - 1;
+  }, [go, peek, done]);
 
   const startTimer = useCallback((seconds: number, label: string) => {
-    // iOS only lets audio start from a tap: create/resume the context here, reuse it when the timer ends.
     try {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!sharedAudio && AC) sharedAudio = new AC();
-      void sharedAudio?.resume();
+      audio();
+      navigator.vibrate?.(12);
     } catch {}
-    const t: ActiveTimer = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      label,
-      totalSeconds: seconds,
-      startedAt: performance.now(),
-    };
-    setTimers((prev) => [...prev, t]);
+    setTimers((prev) => [...prev, { id: `${Date.now()}-${prev.length}`, label, endsAt: Date.now() + seconds * 1000, rung: false }]);
   }, []);
-
-  const dismissTimer = useCallback((id: string) => {
-    setTimers((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const elapsedTimer = useCallback((id: string) => {
-    setTimers((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, notifiedAt: Date.now() } : t))
-    );
+  const dismissTimer = useCallback((id: string) => setTimers((prev) => prev.filter((t) => t.id !== id)), []);
+  const ring = useCallback((id: string) => {
+    setTimers((prev) => prev.map((t) => (t.id === id ? { ...t, rung: true } : t)));
     try {
-      navigator.vibrate?.([300, 120, 300]);
+      navigator.vibrate?.([300, 120, 300, 120, 300]);
     } catch {}
     try {
-      const ctx =
-        sharedAudio ??
-        new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      void ctx.resume();
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.connect(g);
-      g.connect(ctx.destination);
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
-      o.start();
-      o.stop(ctx.currentTime + 0.6);
+      const ctx = audio();
+      if (!ctx) return;
+      for (const [i, hz] of [880, 1175, 880].entries()) {
+        const at = ctx.currentTime + i * 0.35;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(0.25, at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+        o.start(at);
+        o.stop(at + 0.32);
+      }
     } catch {}
   }, []);
 
-  async function markCooked() {
-    setMarking(true);
+  async function finish() {
+    setSaving(true);
+    setError(null);
     try {
-      await fetch("/api/cook-log", {
+      const res = await fetch("/api/cook-log", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          recipe_id: recipe.id,
-          planned_meal_id: plannedMealId ? Number(plannedMealId) : null,
-        }),
+        body: JSON.stringify({ recipe_id: recipe.id, planned_meal_id: plannedMealId }),
       });
-      try { sessionStorage.removeItem(storageKey); } catch {}
-      router.push(`/recipes/${recipe.id}?cooked=1${plannedMealId ? `&pm=${plannedMealId}` : ""}`);
+      if (!res.ok) throw new Error();
+      setDone(true);
+      try {
+        sessionStorage.removeItem(key);
+      } catch {}
+    } catch {
+      setError("That did not save. Tap again.");
     } finally {
-      setMarking(false);
+      setSaving(false);
     }
   }
 
-  const renderedStep = useMemo(
-    () => renderStepWithTimers(annotateAmounts(currentStep, ingredients), startTimer),
-    [currentStep, ingredients, startTimer]
-  );
+  const text = steps[step - 1] ?? "";
+  const rendered = useMemo(() => renderStep(annotateAmounts(text, ingredients), startTimer), [text, ingredients, startTimer]);
+  const tips = useMemo(() => extractIngredientTips(recipe.instructions_md), [recipe.instructions_md]);
 
-  // Wet hands: the whole step area pages — left third back, right two-thirds forward.
-  // The Prev/Next buttons stay for discoverability; timer chips keep their own tap.
-  function onStepAreaClick(e: React.MouseEvent<HTMLElement>) {
-    const target = e.target as HTMLElement;
-    if (target.closest("button, a")) return;
+  // Wet hands: the whole step is a button. Left third goes back, the rest goes on.
+  function onStepTap(e: React.MouseEvent<HTMLElement>) {
+    if ((e.target as HTMLElement).closest("button, a")) return;
+    if (window.getSelection()?.toString()) return;
     const { left, width } = e.currentTarget.getBoundingClientRect();
-    if (e.clientX - left < width / 3) setStepIndex((i) => Math.max(0, i - 1));
-    else setStepIndex((i) => Math.min(steps.length - 1, i + 1));
+    go(e.clientX - left < width / 3 ? -1 : 1);
   }
 
-  if (steps.length === 0) {
+  if (steps.length === 0)
     return (
-      <main className="mx-auto max-w-2xl px-6 py-20 text-center">
-        <p className="text-[var(--color-muted)]">No method steps found for this recipe.</p>
-        <Link
-          href={`/recipes/${recipe.id}`}
-          className="btn-quiet mt-6 px-4 py-2 text-sm"
-        >
-          ← back to recipe
+      <main className="pt-16">
+        <EmptyState title="No steps for this one yet.">
+          <Link href={back} className="btn btn-primary mt-2">
+            Back to the recipe
+          </Link>
+        </EmptyState>
+      </main>
+    );
+
+  if (done)
+    return (
+      <main className="enamel flex min-h-dvh flex-col items-center justify-center px-6 text-center text-white">
+        <Yolk mood="laugh" size={168} wobble="once" className="drop-shadow-[0_18px_24px_rgb(9_18_64/0.45)]" />
+        <h1 className="font-display mt-6 text-4xl">Cooked!</h1>
+        <p className="mt-2 max-w-xs text-lg text-white/85">{recipe.title}</p>
+        {planner && (
+          <div className="mt-6 rounded-3xl bg-card px-6 py-4 text-ink">
+            <p className="text-base font-semibold">How was it?</p>
+            <RatingStars recipeId={recipe.id} initial={recipe.rating} />
+          </div>
+        )}
+        <Link href="/" className="btn btn-yolk mt-8 !min-h-13 !px-8 !text-base">
+          Back to the kitchen
         </Link>
       </main>
     );
-  }
 
   return (
-    <div className="relative z-10 min-h-screen pb-44 flex flex-col">
-      <header className="border-b border-[var(--color-line)] px-4 py-4 sm:px-6">
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <Link
-            href={`/recipes/${recipe.id}`}
-            className="btn-quiet px-3 py-1 text-[11px] uppercase tracking-[0.08em]"
-          >
-            ← Exit
+    <div className="flex min-h-dvh flex-col">
+      <header className="enamel sticky top-0 z-30 px-2 pb-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] text-white">
+        <div className="mx-auto flex max-w-3xl items-center gap-1">
+          <Link href={back} className="icon-btn hover:bg-white/15" aria-label="Stop cooking">
+            <XIcon size={24} />
           </Link>
-          <div className="text-[12px] text-[var(--color-muted)]">
-            Step <span className="font-semibold text-[var(--color-terra)]">{stepIndex + 1}</span> of {steps.length}
-          </div>
+          <p className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold">{recipe.title}</p>
+          <span className="w-11 text-center text-[15px] font-semibold tabular-nums" aria-label={step === 0 ? "Getting ready" : `Step ${step} of ${last}`}>
+            {step === 0 ? "" : `${step}/${last}`}
+          </span>
         </div>
-        <div className="mx-auto mt-3 h-px max-w-3xl bg-[var(--color-line)]/50">
-          <div
-            className="h-full bg-gradient-to-r from-[var(--color-terra)] to-[var(--color-clay)] transition-all"
-            style={{ width: `${((stepIndex + 1) / steps.length) * 100}%` }}
-          />
+        <div className="mx-auto mt-1.5 flex max-w-3xl gap-1 px-2" aria-hidden>
+          {steps.map((_, i) => (
+            <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i < step ? "bg-yolk" : "bg-white/25"}`} />
+          ))}
         </div>
       </header>
 
-      <main
-        className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-6 py-8 text-center"
-        onClick={onStepAreaClick}
-      >
-        <Link
-          href={`/recipes/${recipe.id}`}
-          className="font-display-italic text-sm text-[var(--color-clay)] underline-offset-4 hover:underline"
-        >
-          {recipe.title}
-        </Link>
-        <div
-          className="mt-8 text-balance text-2xl leading-snug text-[var(--color-ink)] sm:text-3xl sm:leading-relaxed"
-          style={{ maxWidth: "32ch" }}
-        >
-          {renderedStep}
-        </div>
-      </main>
+      <TimerTray timers={timers} onDismiss={dismissTimer} onElapsed={ring} />
 
-      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--color-line)] bg-[var(--color-card)]/95 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-6">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-          <button
-            onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
-            disabled={stepIndex === 0}
-            className="btn-quiet px-4 py-3 text-sm font-medium disabled:opacity-40"
-          >
-            ← Prev
+      {step === 0 ? (
+        <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-32 pt-5">
+          {note && <CookNote text={note} reader={reader} className="mb-5" />}
+          <h1 className="font-display text-3xl leading-tight text-ink">Get these out</h1>
+          {scaledFor && <p className="mt-1 text-[15px] text-muted">{scaledFor}. The amounts are already worked out.</p>}
+          <ul className="card mt-3 divide-y divide-line-soft px-4">
+            {ingredients.map((ing) => {
+              const on = out.includes(ing.line_index);
+              return (
+                <li key={ing.line_index}>
+                  <button
+                    onClick={() => setOut(on ? out.filter((x) => x !== ing.line_index) : [...out, ing.line_index])}
+                    aria-pressed={on}
+                    className={`w-full list-none text-left transition-opacity ${on ? "line-through opacity-40" : ""}`}
+                  >
+                    <IngredientLine ing={ing} scale={1} as="div" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <Tips tips={tips} />
+        </main>
+      ) : (
+        <main key={step} className="animate-fade-in mx-auto flex w-full max-w-2xl flex-1 cursor-pointer select-none flex-col justify-center px-6 pb-32 pt-8" onClick={onStepTap} aria-live="polite">
+          <p className="font-display text-6xl leading-none text-brand/25" aria-hidden>
+            {step}
+          </p>
+          <div className={`mt-4 text-pretty font-medium text-ink ${text.length > 260 ? "text-xl leading-relaxed" : text.length > 130 ? "text-2xl leading-snug" : "text-[1.75rem] leading-snug"}`}>{rendered}</div>
+          {step === 1 && note && first === 1 && <CookNote text={note} reader={reader} className="mt-6" />}
+        </main>
+      )}
+
+      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-line-soft bg-card px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3">
+        {error && <p className="mb-2 text-center text-[15px] text-chilli">{error}</p>}
+        <div className="mx-auto flex max-w-2xl items-center gap-2.5">
+          <button onClick={() => go(-1)} disabled={step === first} className="btn btn-quiet !min-h-14 !w-14 !px-0" aria-label="Step back">
+            <ChevronLeftIcon size={24} />
           </button>
-
-          <button
-            onClick={() => setShowIngredients(true)}
-            className="btn-quiet px-4 py-3 text-sm font-medium"
-            aria-haspopup="dialog"
-          >
-            Ingredients
-          </button>
-
-          {isLast ? (
-            <button
-              onClick={markCooked}
-              disabled={marking}
-              className="flex items-center gap-2 rounded-full bg-[var(--color-sage)] px-6 py-3 text-sm font-medium text-[var(--color-cream)] shadow-sm transition-colors hover:brightness-95 disabled:opacity-60"
-            >
-              {marking ? "Saving…" : "✓ Cooked it"}
+          {step > 0 && ingredients.length > 0 && (
+            <button onClick={() => setPeek(true)} className="btn btn-quiet !min-h-14 !w-14 !px-0" aria-label="Ingredients" aria-haspopup="dialog">
+              <SpoonIcon size={24} />
+            </button>
+          )}
+          {step === last ? (
+            <button onClick={() => void finish()} disabled={saving} className="btn btn-yolk !min-h-14 flex-1 !text-lg">
+              {saving ? "Saving" : "Cooked it"}
             </button>
           ) : (
-            <button
-              onClick={() => setStepIndex((i) => Math.min(steps.length - 1, i + 1))}
-              className="btn-primary px-6 py-3 text-sm font-medium"
-            >
-              Next →
+            <button onClick={() => go(1)} className="btn btn-primary !min-h-14 flex-1 !text-lg">
+              {step === 0 ? "Start" : "Next"} <ChevronRightIcon size={22} />
             </button>
           )}
         </div>
       </footer>
 
-      {showIngredients && (
-        <IngredientsPeek recipe={recipe} ingredients={ingredients} onClose={() => setShowIngredients(false)} />
+      {peek && (
+        <Sheet title="Ingredients" sub={scaledFor ?? undefined} onClose={() => setPeek(false)}>
+          {note && <CookNote text={note} reader={reader} className="mb-3" />}
+          <ul className="divide-y divide-line-soft">
+            {ingredients.map((ing) => (
+              <IngredientLine key={ing.line_index} ing={ing} scale={1} />
+            ))}
+          </ul>
+          <Tips tips={tips} />
+        </Sheet>
       )}
-
-      <TimerTray
-        timers={timers}
-        onDismiss={dismissTimer}
-        onElapsed={elapsedTimer}
-      />
     </div>
   );
 }
 
-/** Slide-up ingredient amounts, reachable from every step — no leaving the cook flow. */
-function IngredientsPeek({
-  recipe,
-  ingredients,
-  onClose,
-}: {
-  recipe: Recipe;
-  ingredients: ParsedIngredientRow[];
-  onClose: () => void;
-}) {
+function Tips({ tips }: { tips: ReturnType<typeof extractIngredientTips> }) {
+  if (tips.length === 0) return null;
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-[var(--color-ink)]/40 backdrop-blur-[2px] sm:items-center"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="peek-title"
-    >
-      <div
-        className="animate-slide-up max-h-[75vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[var(--color-card)] px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-baseline justify-between">
-          <div>
-            <div className="text-[11px] uppercase tracking-[0.2em] text-[var(--color-muted)]">
-              As written{recipe.servings ? ` · serves ${recipe.servings}` : ""}
-            </div>
-            <h2 id="peek-title" className="font-display-italic mt-1 text-2xl text-[var(--color-ink)]">
-              Ingredients
-            </h2>
-          </div>
-          <button onClick={onClose} className="btn-quiet px-3 py-1 text-[11px] uppercase tracking-[0.08em]">
-            Close
-          </button>
-        </div>
-        {extractIngredientTips(recipe.instructions_md).map((t, i) => (
-          <p
-            key={i}
-            className="mt-3 flex gap-2.5 rounded-xl border border-[var(--color-line)]/70 bg-[var(--color-paper)]/50 px-3.5 py-2.5 text-[13px] leading-snug text-[var(--color-body)]"
-          >
-            <span aria-hidden className="shrink-0 text-base leading-none">
-              {t.icon ?? "•"}
-            </span>
-            <span>{t.text}</span>
-          </p>
-        ))}
-        <ul className="mt-4 pb-2">
-          {ingredients.map((ing) => (
-            <li key={ing.line_index} className="flex items-start gap-3 border-b border-[var(--color-line)]/50 py-2 text-sm last:border-0">
-              {ing.qty_min !== null ? (
-                <span className="w-[4.25rem] shrink-0 text-right font-semibold tabular-nums text-[var(--color-ink)]">
-                  {formatRange(ing.qty_min, ing.qty_max)}
-                  {ing.unit && <span className="text-[12px] font-normal text-[var(--color-muted)]"> {ing.unit}</span>}
-                </span>
-              ) : (
-                <span className="w-[4.25rem] shrink-0" aria-hidden />
-              )}
-              <span className={`min-w-0 flex-1 ${ing.to_taste || ing.qty_min === null ? "italic text-[var(--color-muted)]" : "text-[var(--color-body)]"}`}>
-                {ing.name ?? ing.raw}
-                {ing.modifier && <span className="text-[var(--color-muted)]">, {ing.modifier}</span>}
-              </span>
-            </li>
-          ))}
-          {ingredients.length === 0 && (
-            <li className="py-3 text-sm italic text-[var(--color-muted)]">No parsed ingredients for this recipe.</li>
-          )}
-        </ul>
-      </div>
-    </div>
+    <ul className="mt-4 space-y-2 rounded-2xl bg-well px-4 py-3">
+      {tips.map((t, i) => (
+        <li key={i} className="flex gap-2.5 text-[15px] leading-snug text-body">
+          <span aria-hidden className="shrink-0">
+            {t.icon ?? "•"}
+          </span>
+          <span>{t.text}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function renderStepWithTimers(
-  text: string,
-  onStart: (s: number, label: string) => void
-): React.ReactNode[] {
-  const timers = detectTimers(text);
-  const out: React.ReactNode[] = [];
+function renderStep(text: string, onStart: (s: number, label: string) => void): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
   let cursor = 0;
-  let key = 0;
   let afterChip = false;
-
   const pushText = (s: string) => {
-    // No floating space before punctuation right after a timer chip ("10 min . Pat dry").
-    const cleaned = afterChip ? s.replace(/^\s+(?=[.,;:!?])/, "") : s;
+    // No floating space before punctuation right after a timer ("10 min . Pat dry").
+    const clean = afterChip ? s.replace(/^\s+(?=[.,;:!?])/, "") : s;
     afterChip = false;
-    if (!cleaned) return;
-    out.push(<span key={`s-${key++}`}>{renderInlineMd(cleaned)}</span>);
+    if (clean) nodes.push(<span key={`s${nodes.length}`}>{renderInlineMd(clean)}</span>);
   };
-
-  for (const t of timers) {
+  for (const t of detectTimers(text)) {
     if (t.start > cursor) pushText(text.slice(cursor, t.start));
-    out.push(
-      <TimerChip
-        key={`t-${t.start}-${key++}`}
-        seconds={t.seconds}
-        label={t.raw}
-        onStart={onStart}
-      />
-    );
+    nodes.push(<TimerChip key={`t${nodes.length}`} seconds={t.seconds} label={t.raw} onStart={onStart} />);
     cursor = t.end;
     afterChip = true;
   }
   if (cursor < text.length) pushText(text.slice(cursor));
-  return out;
+  return nodes;
 }

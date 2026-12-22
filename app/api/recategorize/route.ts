@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { categorize } from "@/lib/ingredients/categorize";
 import { secretGate } from "@/lib/role.server";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  bustRecipes();
   return NextResponse.json({
     ok: true,
     ingredients_total: data?.length ?? 0,

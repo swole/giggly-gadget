@@ -13,7 +13,7 @@
 // "spring onion" never ticks "onion", "egg noodles" never ticks "egg", "Kit Kat fingers"
 // never ticks "lady's finger".
 
-import { normalizeSearch } from "@/lib/plan/search";
+import { normalizeSearch } from "@/lib/library/search";
 import { singularize } from "@/lib/ingredients/categorize";
 import { canonicalIngredientName } from "@/lib/ingredients/normalize";
 import type { ItemKind } from "./types";

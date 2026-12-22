@@ -5,13 +5,14 @@ import { createPortal } from "react-dom";
 import { Barcode, QrCode } from "./CodeArt";
 import { isLink } from "@/lib/cards/catalog";
 import { clearCardPhoto, fileToDataUrl, getCardPhoto, setCardPhoto } from "@/lib/cards/store";
+import { XIcon } from "@/components/icons";
 import { requestWakeLock } from "@/lib/wake-lock";
 import type { MemberCard } from "@/lib/cards/types";
 
 /**
- * Full-screen "present the card" view. Deliberately inverts the app's warm
- * paper for espresso-dark: a scanner wants one bright white rectangle and no
- * competing light, and the dark surround stops auto-brightness washing it out.
+ * Full-screen "present the card" view, on ink: a scanner wants one bright white
+ * rectangle and no competing light, and the dark surround stops auto-brightness
+ * washing it out.
  */
 export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => void }) {
   const [photo, setPhoto] = useState<string | undefined>();
@@ -32,7 +33,7 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
     };
   }, [card.id]);
 
-  // Keep the screen on — a phone that dims mid-queue is the whole failure mode.
+  // Keep the screen on: a phone that dims mid-queue is the whole failure mode.
   useEffect(() => {
     let sentinel: Awaited<ReturnType<typeof requestWakeLock>> = null;
     let dropped = false;
@@ -64,7 +65,7 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
-      /* clipboard blocked — the number is on screen anyway */
+      /* clipboard blocked; the number is on screen anyway */
     }
   }, [card.value]);
 
@@ -87,23 +88,14 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
   // Portalled to <body>: the page's <main> is its own stacking context, so a
   // fixed panel inside it still renders *under* the tab bar.
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex flex-col overflow-y-auto bg-[var(--color-ink)] text-[var(--color-cream)]">
+    <div className="fixed inset-0 z-[100] flex flex-col overflow-y-auto bg-ink text-white">
       <header className="flex items-start justify-between gap-3 px-5 pb-2 pt-[calc(1rem+env(safe-area-inset-top))]">
         <div className="min-w-0">
-          <span
-            className="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.22em]"
-            style={{ background: card.accent, color: card.accentInk }}
-          >
-            {card.name}
-          </span>
-          {card.where && <p className="mt-2 truncate text-xs text-[var(--color-sand)]">{card.where}</p>}
+          <h2 className="truncate text-2xl font-semibold">{card.name}</h2>
+          {card.where && <p className="truncate text-[15px] text-white/70">{card.where}</p>}
         </div>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--color-muted)]/60 text-xl leading-none text-[var(--color-sand)] transition-colors hover:border-[var(--color-sand)] hover:text-[var(--color-cream)]"
-        >
-          ×
+        <button onClick={onClose} aria-label="Close" className="icon-btn btn-glass -mr-1">
+          <XIcon size={24} />
         </button>
       </header>
 
@@ -117,8 +109,8 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
             </div>
           ) : heroIsNumber ? (
             <div className="py-6 text-center">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-black/45">{card.label}</p>
-              <p className="mt-3 font-mono text-[clamp(2.4rem,13vw,3.6rem)] font-semibold leading-none tracking-[0.06em] tabular-nums">
+              <p className="text-sm font-medium text-black/60">{card.label}</p>
+              <p className="mt-2 text-[clamp(2.4rem,13vw,3.6rem)] font-semibold leading-none tabular-nums">
                 {card.display}
               </p>
             </div>
@@ -134,7 +126,7 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
                 </div>
               )}
               {!heroIsNumber && (
-                <p className="mt-4 text-center font-mono text-2xl font-semibold tracking-[0.14em] tabular-nums">
+                <p className="mt-4 text-center text-2xl font-semibold tabular-nums">
                   {card.display}
                 </p>
               )}
@@ -142,7 +134,7 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
           )}
 
           {usingPhoto && (
-            <p className="mt-4 text-center font-mono text-lg font-semibold tracking-[0.12em] tabular-nums text-black/70">
+            <p className="mt-4 text-center text-lg font-semibold tabular-nums text-black/70">
               {card.display}
             </p>
           )}
@@ -150,7 +142,7 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
           <button onClick={copy} className={pill}>
-            {copied ? "Copied ✓" : link ? "Copy link" : "Copy number"}
+            {copied ? "Copied" : link ? "Copy link" : "Copy number"}
           </button>
           {photoLoaded && (
             <>
@@ -159,7 +151,7 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
               </button>
               {photo && (
                 <button onClick={() => setShowGenerated((v) => !v)} className={pill}>
-                  {showGenerated ? "Show photo" : "Show generated"}
+                  {showGenerated ? "Show the photo" : "Show the code"}
                 </button>
               )}
               {photo && (
@@ -189,16 +181,13 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
         </div>
 
         {card.note && !usingPhoto && (
-          <p className="mx-auto mt-4 max-w-sm text-center text-xs leading-relaxed text-[var(--color-sand)]/80">{card.note}</p>
+          <p className="mx-auto mt-4 max-w-sm text-center text-[15px] leading-relaxed text-white/80">{card.note}</p>
         )}
-        <p className="mt-5 text-center text-[10px] uppercase tracking-[0.2em] text-[var(--color-muted)]">
-          Screen stays awake · turn brightness up
-        </p>
+        <p className="mt-5 text-center text-sm text-white/60">The screen stays on. Turn the brightness up if it will not scan.</p>
       </div>
     </div>,
     document.body,
   );
 }
 
-const pill =
-  "min-h-9 rounded-full border border-[var(--color-muted)]/60 px-3.5 text-[11px] uppercase tracking-[0.14em] text-[var(--color-sand)] transition-colors hover:border-[var(--color-sand)] hover:text-[var(--color-cream)]";
+const pill = "btn btn-glass";

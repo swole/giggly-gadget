@@ -1,18 +1,8 @@
 // Server-side reads for the planner and kitchen. Writes go through /api/plan/* so the
 // server can stamp the role.
 import { supabaseAdmin } from "@/lib/supabase/server";
-import type { LunchLocationRow, PlannedMeal, PlannerRecipe, TripRow } from "./types";
+import type { LunchLocationRow, PlannedMeal, TripRow } from "./types";
 import { addDays } from "@/lib/week";
-
-const PLANNER_RECIPE_COLS =
-  "id, title, image_url, cuisine, meal_type, tags, prep_min, cook_min, servings, last_made, want_to_try, source, rating";
-
-export async function listPlannerRecipes(): Promise<PlannerRecipe[]> {
-  const supa = supabaseAdmin();
-  const { data, error } = await supa.from("recipes").select(PLANNER_RECIPE_COLS).order("title");
-  if (error) throw error;
-  return (data ?? []) as PlannerRecipe[];
-}
 
 export async function getPlannedMealsForWeek(weekOf: string): Promise<PlannedMeal[]> {
   return getPlannedMealsBetween(weekOf, addDays(weekOf, 6));
@@ -62,17 +52,24 @@ export async function getTripsOverlapping(from: string, to: string): Promise<Tri
   return (data ?? []) as TripRow[];
 }
 
-/** True once migration 0009 has run (the trips table exists). The planner hides "Travelling" until then. */
-export async function tripsReady(): Promise<boolean> {
-  const supa = supabaseAdmin();
-  const { error } = await supa.from("trips").select("id").limit(1);
+// The readiness probes answer "has the migration run?". Once true it stays true, so each server
+// instance asks at most once instead of on every /plan load.
+const ready = new Set<string>();
+
+async function tableReady(table: string, column: string): Promise<boolean> {
+  if (ready.has(table)) return true;
+  // A real GET, not HEAD: a HEAD against a missing table comes back with no error body, which read as "ready".
+  const { error } = await supabaseAdmin().from(table).select(column).limit(1);
+  if (!error) ready.add(table);
   return !error;
 }
 
+/** True once migration 0009 has run (the trips table exists). The planner hides "Travelling" until then. */
+export function tripsReady(): Promise<boolean> {
+  return tableReady("trips", "id");
+}
+
 /** True once migration 0007 has run (the lunch_locations table exists). The planner hides the lunch pills until then. */
-export async function lunchLocationsReady(): Promise<boolean> {
-  const supa = supabaseAdmin();
-  // A real GET, not HEAD: a HEAD against a missing table comes back with no error body, which read as "ready".
-  const { error } = await supa.from("lunch_locations").select("planned_for").limit(1);
-  return !error;
+export function lunchLocationsReady(): Promise<boolean> {
+  return tableReady("lunch_locations", "planned_for");
 }

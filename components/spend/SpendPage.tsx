@@ -12,7 +12,9 @@ import { useRole } from "@/components/role/RoleProvider";
 import { expenseCents, itemCents, paidWithLabel, tickedWithoutReceipt, totalsByShop, weekTotal } from "@/lib/spend/summary";
 import { useExpenses } from "@/lib/spend/useExpenses";
 import { SPEND_SHOPS, SPEND_SHOP_LABEL, type Expense, type SpendShop, type SpendState } from "@/lib/spend/types";
-import { CoinsIcon, ReceiptIcon, ShopIcon } from "@/components/icons";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ShopIcon } from "@/components/icons";
+import { PageHead } from "@/components/ui/PageHead";
+import { EmptyState } from "@/components/ui/Yolk";
 import { SpendSheet } from "./SpendSheet";
 import type { GroceryRow } from "@/components/GroceryList";
 
@@ -49,7 +51,7 @@ export function SpendPage({
       });
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(j.error ?? `Could not save (${res.status})`);
+        setError(j.error ?? "Could not save. Try again.");
         return;
       }
       setPaidBack(undo ? null : { ids });
@@ -62,235 +64,114 @@ export function SpendPage({
     }
   }
 
-  async function remove(e: Expense) {
-    if (!confirm(`Remove ${formatSgd(expenseCents(e))} from ${formatDayLong(e.spent_on)}?`)) return;
-    try {
-      const res = await fetch(`/api/spend/${e.id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const j = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(j.error ?? `Could not remove it (${res.status})`);
-        return;
-      }
-      await spend.refresh();
-    } catch {
-      setError("No connection. Try again.");
-    }
-  }
-
-  const navBtn =
-    "inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-card)] text-[var(--color-muted)] shadow-[0_1px_3px_-1px_rgba(85,55,25,0.25)] transition-colors hover:border-[var(--color-terra)] hover:text-[var(--color-terra)]";
+  const missing = tickedWithoutReceipt(rows, spend.expenses, "supermarket");
+  const undo = paidBack && (
+    <button onClick={() => void reimburse(paidBack.ids, true)} disabled={busy} className="btn btn-ghost -mr-2">
+      Undo
+    </button>
+  );
 
   return (
-    <main className="relative z-10 mx-auto max-w-2xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
-      <header className="border-b border-[var(--color-line)] pb-5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] uppercase tracking-[0.28em] text-[var(--color-muted)]">Spend</span>
-          <nav className="flex items-center gap-1 text-[12px] uppercase tracking-[0.06em]" aria-label="Week">
-            <Link href={`/spend?week=${addDays(week, -7)}`} className={navBtn} aria-label="Previous week">
-              ←
-            </Link>
-            <span className="px-1 text-[var(--color-muted)]">{formatWeekRange(week)}</span>
-            <Link href={`/spend?week=${addDays(week, 7)}`} className={navBtn} aria-label="Next week">
-              →
-            </Link>
-          </nav>
-        </div>
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <h1 className="font-display-italic text-4xl leading-none text-[var(--color-ink)]">The week&rsquo;s shop</h1>
-          <div className="font-display text-3xl tabular-nums text-[var(--color-terra)]">{formatSgd(total)}</div>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Link href={`/grocery?week=${week}`} className="btn-quiet min-h-9 px-3 text-[11px] uppercase tracking-[0.08em]">
-            Shopping list →
+    <main>
+      <PageHead
+        title="Spending"
+        aside={
+          <Link href={`/grocery?week=${week}`} className="btn btn-glass">
+            List
           </Link>
-          {/* A real anchor: this is a file download from a route handler, so client navigation
-              would fetch the CSV and render nothing. */}
-          <a
-            href="/api/spend/export"
-            download
-            className="btn-quiet min-h-9 px-3 text-[11px] uppercase tracking-[0.08em]"
-            title="CSV for the household ledger. Card rows carry the key that matches the UOB statement line."
-          >
-            Export for the ledger
-          </a>
+        }
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center justify-between rounded-[var(--radius-btn)] bg-white/16">
+            <Link href={`/spend?week=${addDays(week, -7)}`} className="icon-btn hover:bg-white/15" aria-label="Week before">
+              <ChevronLeftIcon size={22} />
+            </Link>
+            <span className="truncate text-[15px] font-semibold tabular-nums">{formatWeekRange(week)}</span>
+            <Link href={`/spend?week=${addDays(week, 7)}`} className="icon-btn hover:bg-white/15" aria-label="Week after">
+              <ChevronRightIcon size={22} />
+            </Link>
+          </div>
+          <span className="shrink-0 text-2xl font-semibold tabular-nums">{formatSgd(total)}</span>
         </div>
-      </header>
+      </PageHead>
 
-      {!initial.ready && (
-        <p className="mt-6 rounded-2xl bg-[var(--color-mustard)]/12 px-4 py-3 text-sm text-[var(--color-ink)]">
-          Spend tracking switches on once migration 0008 has run on the database.
-        </p>
-      )}
+      <div className="mx-auto max-w-3xl space-y-4 px-3 pt-1 sm:px-6">
+        {!initial.ready && <p className="rounded-2xl bg-yolk-tint px-4 py-3 text-[15px] text-ink">Spend tracking switches on once migration 0008 has run on the database.</p>}
+        {error && <p className="px-1 text-[15px] text-chilli">{error}</p>}
 
-      <section className="mt-6">
-        <h2 className="text-[11px] uppercase tracking-[0.14em] text-[var(--color-muted)]">By shop</h2>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {SPEND_SHOPS.map((s) => (
-            <div key={s} className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-card)] p-3">
-              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.1em] text-[var(--color-muted)]">
-                <ShopIcon shop={s === "other" ? "either" : s} size={13} />
-                {SPEND_SHOP_LABEL[s]}
-              </div>
-              <div className="font-display mt-1 text-2xl tabular-nums text-[var(--color-ink)]">
-                {totals[s].count > 0 ? formatSgd(totals[s].cents) : "—"}
-              </div>
-              <div className="text-[11px] text-[var(--color-faint)]">{paidWithLabel(totals[s])}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="mt-6 rounded-2xl border border-[var(--color-line)] bg-[var(--color-card)] px-4 py-3.5">
-        <h2 className="text-[11px] uppercase tracking-[0.14em] text-[var(--color-muted)]">Owed to Shallaine</h2>
-        {spend.owed.cents > 0 ? (
-          <>
-            <div className="mt-1 flex items-baseline justify-between gap-3">
-              <span className="font-display text-3xl tabular-nums text-[var(--color-terra)]">{formatSgd(spend.owed.cents)}</span>
-              {paidBack ? (
-                <span className="inline-flex items-center gap-2">
-                  <span className="text-[11px] uppercase tracking-[0.08em] text-[var(--color-sage)]">Paid back ✓</span>
-                  <button onClick={() => void reimburse(paidBack.ids, true)} disabled={busy} className="btn-quiet px-3 py-1 text-[11px] uppercase tracking-[0.08em]">
-                    Undo
-                  </button>
-                </span>
-              ) : (
-                <button onClick={() => void reimburse(spend.owed.ids)} disabled={busy} className="btn-ink px-4 py-2 text-[11px] uppercase tracking-[0.08em]">
-                  <CoinsIcon size={14} /> Mark paid back
-                </button>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-[var(--color-muted)]">
-              Her cash since {formatDayLong(spend.owed.since ?? week)}. Pay it as one PayNow of this amount.
-            </p>
-          </>
-        ) : (
-          <p className="mt-1 text-sm text-[var(--color-muted)]">
-            {paidBack ? (
-              <span className="inline-flex items-center gap-2">
-                Paid back ✓
-                <button onClick={() => void reimburse(paidBack.ids, true)} disabled={busy} className="btn-quiet px-3 py-1 text-[11px] uppercase tracking-[0.08em]">
-                  Undo
-                </button>
-              </span>
+        <section className="card flex items-center gap-3 px-4 py-3.5" aria-label="Owed to Shallaine">
+          <div className="min-w-0 flex-1">
+            {spend.owed.cents > 0 ? (
+              <>
+                <p className="text-sm text-muted">You owe Shallaine</p>
+                <p className="text-2xl font-semibold tabular-nums leading-tight text-ink">{formatSgd(spend.owed.cents)}</p>
+                <p className="text-sm text-muted">Their cash since {formatDayLong(spend.owed.since ?? week)}</p>
+              </>
             ) : (
-              "Nothing owed."
+              <p className="text-base font-medium text-ink">{paidBack ? "Paid back." : "Nothing owed to Shallaine."}</p>
             )}
-          </p>
-        )}
-      </section>
+          </div>
+          {spend.owed.cents > 0 && !paidBack ? (
+            <button onClick={() => void reimburse(spend.owed.ids)} disabled={busy} className="btn btn-primary">
+              Mark paid back
+            </button>
+          ) : (
+            undo
+          )}
+        </section>
 
-      <section className="mt-8">
-        <h2 className="flex items-center gap-2 border-b border-[var(--color-line)] pb-2 font-display text-2xl text-[var(--color-ink)]">
-          <span className="text-[var(--color-muted)]" aria-hidden>
-            <ReceiptIcon size={19} />
-          </span>
-          Receipts
-          <span className="ml-auto text-[12px] uppercase tracking-[0.06em] text-[var(--color-faint)]">{spend.expenses.length}</span>
-        </h2>
         {spend.expenses.length === 0 ? (
-          <p className="mt-4 text-sm text-[var(--color-muted)]">
-            Nothing logged for this week. The money chips on the{" "}
-            <Link href={`/grocery?week=${week}`} className="underline">
-              shopping list
-            </Link>{" "}
-            are where it goes in.
-          </p>
+          <EmptyState title="Nothing logged this week.">Add what a shop cost from its heading on the shopping list.</EmptyState>
         ) : (
-          <ul className="mt-3 space-y-2">
-            {spend.expenses.map((e) => {
-              const cents = expenseCents(e);
-              const isOpen = open === e.id;
-              return (
-                <li key={e.id} className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-card)]">
-                  <button
-                    onClick={() => setOpen(isOpen ? null : e.id)}
-                    aria-expanded={isOpen}
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-display text-lg text-[var(--color-ink)]">
-                        {e.merchant ?? SPEND_SHOP_LABEL[e.shop]}
-                      </span>
-                      <span className="block text-xs text-[var(--color-muted)]">
-                        {[formatDayLong(e.spent_on), e.paid_with, e.added_by].filter(Boolean).join(", ")}
-                        {e.reimbursable && (e.reimbursed_at ? ", paid back ✓" : ", owed")}
-                      </span>
-                    </span>
-                    <span className="font-display shrink-0 text-xl tabular-nums text-[var(--color-ink)]">{formatSgd(cents)}</span>
-                    <span className="shrink-0 text-[var(--color-faint)]" aria-hidden>
-                      {isOpen ? "▴" : "▾"}
-                    </span>
-                  </button>
-                  {isOpen && (
-                    <div className="border-t border-[var(--color-line)]/60 px-4 py-3">
-                      {e.items.length > 0 ? (
-                        <ul className="divide-y divide-[var(--color-line)]/40">
-                          {e.items.map((it) => {
-                            const listed = it.grocery_list_id !== null ? rows.find((r) => r.id === it.grocery_list_id)?.name : null;
-                            return (
-                              <li key={it.id} className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
-                                <span className="min-w-0">
-                                  <span className="text-[var(--color-ink)]">
-                                    {it.kind === "discount" ? "Discount" : listed ? `✓ ${listed}` : it.name}
-                                  </span>
-                                  {it.kind === "item" && !listed && (
-                                    <span className="ml-2 text-[11px] uppercase tracking-[0.08em] text-[var(--color-faint)]">not on the list</span>
-                                  )}
-                                  {it.raw && <span className="block text-[11px] text-[var(--color-faint)]">{it.raw}</span>}
-                                </span>
-                                <span className={`shrink-0 tabular-nums ${itemCents(it) < 0 ? "text-[var(--color-sage)]" : "text-[var(--color-body)]"}`}>
-                                  {formatSgd(itemCents(it))}
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : (
-                        <p className="text-sm text-[var(--color-muted)]">A total with no lines. {e.paid_with === "cash" ? "Her ticked rows are the list." : "Snap the receipt next time to see the lines."}</p>
-                      )}
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button onClick={() => setSheetShop(e.shop)} className="btn-quiet px-3 py-1.5 text-[11px] uppercase tracking-[0.08em]">
-                          Fix
-                        </button>
-                        <button onClick={() => void remove(e)} className="btn-quiet px-3 py-1.5 text-[11px] uppercase tracking-[0.08em] text-[var(--color-terra-dark)]">
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <section className="card divide-y divide-line-soft px-4" aria-label="By shop">
+              {SPEND_SHOPS.filter((x) => totals[x].count > 0).map((x) => (
+                <div key={x} className="flex min-h-14 items-center gap-3">
+                  <span className="text-brand">
+                    <ShopIcon shop={x === "other" ? "either" : x} size={24} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-medium leading-tight text-ink">{SPEND_SHOP_LABEL[x]}</span>
+                    <span className="text-sm text-muted">{paidWithLabel(totals[x])}</span>
+                  </span>
+                  <span className="text-base font-semibold tabular-nums text-ink">{formatSgd(totals[x].cents)}</span>
+                </div>
+              ))}
+            </section>
+
+            <section className="pt-2">
+              <h2 className="font-display mb-2.5 px-1 text-2xl text-ink">Receipts</h2>
+              <ul className="space-y-3">
+                {spend.expenses.map((e) => (
+                  <Receipt key={e.id} e={e} rows={rows} open={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)} onFix={() => setSheetShop(e.shop)} />
+                ))}
+              </ul>
+              {missing.length > 0 && <p className="mt-3 px-1 text-sm text-muted">Ticked but on no supermarket receipt: {missing.join(", ")}.</p>}
+            </section>
+          </>
         )}
-        {(() => {
-          const missing = tickedWithoutReceipt(rows, spend.expenses, "supermarket");
-          return missing.length > 0 ? (
-            <p className="mt-3 text-xs text-[var(--color-muted)]">
-              Missing from the supermarket receipts: {missing.join(", ")}.
-            </p>
-          ) : null;
-        })()}
-      </section>
 
-      <section className="mt-8">
-        <h2 className="text-[11px] uppercase tracking-[0.14em] text-[var(--color-muted)]">Last {trend.length} weeks</h2>
-        <div className="mt-3 flex items-end gap-2">
-          {trend.map((t) => (
-            <div key={t.week_of} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-              <span className="text-[11px] tabular-nums text-[var(--color-muted)]">{t.cents > 0 ? formatDollars(t.cents) : ""}</span>
-              <div
-                className={`w-full rounded-t ${t.week_of === week ? "bg-[var(--color-terra)]" : "bg-[var(--color-sand)]"}`}
-                style={{ height: `${Math.max(3, Math.round((t.cents / maxBar) * 96))}px` }}
-                aria-hidden
-              />
-              <span className="truncate text-[10px] uppercase tracking-[0.06em] text-[var(--color-faint)]">{formatWeekLabel(t.week_of)}</span>
+        {trend.some((t) => t.cents > 0) && (
+          <section className="pt-2">
+            <h2 className="font-display mb-2.5 px-1 text-2xl text-ink">Last {trend.length} weeks</h2>
+            <div className="card flex items-end gap-2 px-4 pb-3 pt-4">
+              {trend.map((t) => (
+                <div key={t.week_of} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                  <span className="text-xs tabular-nums text-body">{t.cents > 0 ? formatDollars(t.cents) : ""}</span>
+                  <div className={`w-full rounded-t-md ${t.week_of === week ? "bg-brand" : "bg-line"}`} style={{ height: `${Math.max(3, Math.round((t.cents / maxBar) * 96))}px` }} aria-hidden />
+                  <span className="whitespace-nowrap text-[11px] text-muted">{formatWeekLabel(t.week_of)}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </section>
+        )}
 
-      {error && <p className="mt-4 text-sm text-[var(--color-terra-dark)]">{error}</p>}
+        {/* A real anchor: this is a file download from a route handler, so client navigation
+            would fetch the CSV and render nothing. */}
+        <a href="/api/spend/export" download className="btn btn-ghost w-full" title="CSV for the household ledger. Card rows carry the key that matches the UOB statement line.">
+          Export for the ledger
+        </a>
+      </div>
 
       {sheetShop && (
         <SpendSheet
@@ -304,5 +185,47 @@ export function SpendPage({
         />
       )}
     </main>
+  );
+}
+
+function Receipt({ e, rows, open, onToggle, onFix }: { e: Expense; rows: GroceryRow[]; open: boolean; onToggle: () => void; onFix: () => void }) {
+  return (
+    <li className="card">
+      <button onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold leading-tight text-ink">{e.merchant ?? SPEND_SHOP_LABEL[e.shop]}</span>
+          <span className="block text-sm text-muted">{[formatDayLong(e.spent_on), e.paid_with, e.added_by].filter(Boolean).join(", ")}</span>
+          {e.reimbursable && <span className={`block text-sm font-medium ${e.reimbursed_at ? "text-leaf" : "text-yolk-deep"}`}>{e.reimbursed_at ? "Paid back" : "Owed"}</span>}
+        </span>
+        <span className="shrink-0 text-lg font-semibold tabular-nums text-ink">{formatSgd(expenseCents(e))}</span>
+        <ChevronDownIcon size={20} className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="border-t border-line-soft px-4 py-2">
+          {e.items.length > 0 ? (
+            <ul className="divide-y divide-line-soft">
+              {e.items.map((it) => {
+                const listed = it.grocery_list_id !== null ? rows.find((x) => x.id === it.grocery_list_id)?.name : null;
+                const sub = [it.raw, it.kind === "item" && !listed ? "not on the list" : null].filter(Boolean).join(", ");
+                return (
+                  <li key={it.id} className="flex items-baseline justify-between gap-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block text-[15px] leading-tight text-ink first-letter:uppercase">{it.kind === "discount" ? "Discount" : (listed ?? it.name)}</span>
+                      {sub && <span className="block text-[13px] text-muted">{sub}</span>}
+                    </span>
+                    <span className={`shrink-0 text-[15px] tabular-nums ${itemCents(it) < 0 ? "text-leaf" : "text-body"}`}>{formatSgd(itemCents(it))}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="py-2 text-[15px] text-muted">Just the total. {e.paid_with === "cash" ? "The ticked rows are the list." : "A photo of the receipt would show the lines."}</p>
+          )}
+          <button onClick={onFix} className="btn btn-ghost -ml-3">
+            Fix or remove
+          </button>
+        </div>
+      )}
+    </li>
   );
 }

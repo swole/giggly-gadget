@@ -60,8 +60,8 @@ describe("weekConstraintStatus", () => {
     ];
     const classes = { b: ["chicken" as const] };
     const s = weekConstraintStatus(meals, classes);
-    expect(s.find((x) => x.key === "chicken")).toMatchObject({ state: "violated", text: "Chicken ×3 — cap is 1" });
-    expect(s.find((x) => x.key === "oily_fish")).toMatchObject({ state: "pending", text: "3 more oily fish" });
-    expect(s.find((x) => x.key === "shellfish")).toMatchObject({ state: "met", text: "Prawn / seafood 0 of 2 ✓" });
+    expect(s.find((x) => x.key === "chicken")).toMatchObject({ state: "violated", text: "Chicken 3, aim for 1" });
+    expect(s.find((x) => x.key === "oily_fish")).toMatchObject({ state: "pending", text: "Oily fish 0 of 3" });
+    expect(s.find((x) => x.key === "shellfish")).toMatchObject({ state: "met", text: "Seafood 0 of 2" });
   });
 });

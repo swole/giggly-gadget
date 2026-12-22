@@ -38,9 +38,7 @@ export function classifyProtein(title: string, ingredientNames: string[]): Set<P
   return out;
 }
 
-// Three postures, three voices: a met rail nods, an unmet floor says what's left,
-// a broken cap says it in words — "Chicken ×3 — cap is 1", not an inequality to
-// parse while planning dinner.
+// Each rail is one calm sentence: where the week stands and what to aim for.
 export type ConstraintState = "met" | "pending" | "violated";
 export type ConstraintStatus = {
   key: string;
@@ -53,7 +51,7 @@ export type ConstraintStatus = {
   text: string;
 };
 
-const floorStatus = (key: string, label: string, count: number, floor: number, unit: string): ConstraintStatus => {
+const floorStatus = (key: string, label: string, count: number, floor: number): ConstraintStatus => {
   const met = count >= floor;
   return {
     key,
@@ -62,7 +60,7 @@ const floorStatus = (key: string, label: string, count: number, floor: number, u
     target: `≥ ${floor}`,
     ok: met,
     state: met ? "met" : "pending",
-    text: met ? `${label} ${count} ✓` : `${floor - count} more ${unit}`,
+    text: `${label} ${count} of ${floor}`,
   };
 };
 
@@ -75,13 +73,13 @@ const capStatus = (key: string, label: string, count: number, cap: number): Cons
     target: `≤ ${cap}`,
     ok: met,
     state: met ? "met" : "violated",
-    text: met ? `${label} ${count} of ${cap} ✓` : `${label} ×${count} — cap is ${cap}`,
+    text: met ? `${label} ${count} of ${cap}` : `${label} ${count}, aim for ${cap}`,
   };
 };
 
 /**
  * The week's floors and caps from the dietitian plan.
- * oily fish ≥ 3 · chicken ≤ 1 · prawn/seafood ≤ 2 (plant-first is the default; these are the guard rails)
+ * oily fish ≥ 3, chicken ≤ 1, prawn/seafood ≤ 2 (plant-first is the default; these are the guard rails)
  */
 export function weekConstraintStatus(
   meals: { recipe_id: string | null; slot: string; leftover_of: number | null }[],
@@ -97,8 +95,8 @@ export function weekConstraintStatus(
     if (c.has("prawn") || c.has("seafood")) shellfish++;
   }
   return [
-    floorStatus("oily_fish", "Oily fish", oily, 3, "oily fish"),
+    floorStatus("oily_fish", "Oily fish", oily, 3),
     capStatus("chicken", "Chicken", chicken, 1),
-    capStatus("shellfish", "Prawn / seafood", shellfish, 2),
+    capStatus("shellfish", "Seafood", shellfish, 2),
   ];
 }

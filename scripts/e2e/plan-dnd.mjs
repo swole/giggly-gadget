@@ -14,7 +14,7 @@
 // Screenshots land in OUT (default: <tmp>/plan-dnd-shots).
 //
 // Gotchas it encodes: input sent to a background tab hangs in headless Chrome (bringToFront
-// first); the "● live" label is CSS-uppercased, so read textContent, not innerText; and
+// first); the page is live once <main data-live="live">; and
 // auto-scroll keeps scrolling while the finger is near the edge, so aim at the row's live rect.
 import puppeteer from 'puppeteer-core'
 import fs from 'node:fs'
@@ -89,7 +89,7 @@ const melon = await add({ planned_for: day(1), slot: 'dinner', recipe_id: melonI
 const yogurt = await add({ planned_for: day(0), slot: 'breakfast', custom_text: 'Greek yogurt' })
 console.log(`sandbox week ${WEEK} seeded`)
 
-fs.rmSync(PROFILE, { recursive: true, force: true }) // fresh localStorage: the first-run tip shows
+fs.rmSync(PROFILE, { recursive: true, force: true })
 const browser = await puppeteer.launch({
   executablePath: CHROME,
   headless: true,
@@ -114,7 +114,7 @@ try {
     page.on('pageerror', (e) => errors.push(`${mobile ? 'phone' : 'desk'} pageerror: ${e}`))
     await page.goto(`${BASE}/plan?week=${WEEK}`, { waitUntil: 'networkidle2', timeout: 180000 })
     await page.waitForSelector(`[data-meal="${soup.id}"]`, { timeout: 60000 })
-    await page.waitForFunction(() => document.body.textContent.includes('● live'), { timeout: 30000 }).catch(() => errors.push('never went live'))
+    await page.waitForFunction(() => document.querySelector('main')?.dataset.live === 'live', { timeout: 30000 }).catch(() => errors.push('never went live'))
     return page
   }
   const chip = (id) => `[data-meal="${id}"]`
@@ -132,7 +132,7 @@ try {
       caption: overlay?.querySelector('.bottom-full')?.textContent ?? null,
       lit: lit?.getAttribute('data-slot') ?? null,
       litValid: lit ? lit.getAttribute('data-drop') === 'ok' : null,
-      ghost: !!document.querySelector(`[data-meal="${id}"].opacity-40`),
+      ghost: !!document.querySelector(`[data-meal="${id}"].opacity-30`),
     }
   }, id)
   const toast = (page) => page.evaluate(() => [...document.querySelectorAll('[role=status]')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()).join(' / '))
@@ -155,19 +155,13 @@ try {
 
   // ======================= PHONE =======================
   const phone = await openPage(true)
-  await phone.screenshot({ path: path.join(OUT, '01-tip.png') })
-  const tip = await phone.evaluate(() => document.body.innerText.includes('Press and hold a meal, then drag it to another day or mealtime.'))
-  check('first-run tip mentions dragging', tip)
-  await phone.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Got it')?.click())
-  await sleep(300)
-
   // second page (desktop) open on the same week, to see realtime
   const desk = await openPage(false)
   await phone.bringToFront() // input to a background tab hangs in headless Chrome
   await sleep(300)
 
   // 1. touch move Tue breakfast -> Mon breakfast
-  await scrollTo(phone, slot(day(0), 'breakfast'), 110)
+  await scrollTo(phone, slot(day(0), 'breakfast'), 230) // clear of the top edge, where a held dish scrolls the page
   let mid = await touchDrag(phone, wrapTue.id, slot(day(0), 'breakfast'), { shot: '02-phone-dragging.png' })
   check('touch: long-press lifts the meal (overlay + ghost)', mid.overlay && mid.ghost, JSON.stringify(mid))
   check('touch: caption says where it lands', mid.caption === `Move to ${lab(0, 'breakfast')}`, mid.caption)
@@ -233,15 +227,21 @@ try {
     console.log(`   (info) swipe scrolled the page by ${Math.round(y1 - y0)} px`)
   }
 
-  // 7. a tap on J+L still cycles who's eating
+  // 7. the dots still open the meal, and a note is labelled with who reads it
   {
-    const badge = `${chip(melon.id)} button[aria-label^="Who"]`
-    const before = (await meals()).find((x) => x.id === melon.id).eaters
-    await phone.tap(badge)
-    m = await waitMeal(melon.id, (x) => x.eaters !== before)
-    check('tap: J+L badge cycles eaters', m?.eaters !== before, `${before} -> ${m?.eaters}`)
-    for (let i = 0; i < 3 && m?.eaters !== before; i++) { await phone.tap(badge); await sleep(900); m = (await meals()).find((x) => x.id === melon.id) }
-    check('tap: eaters restored', m?.eaters === before, m?.eaters)
+    await phone.tap(`${chip(melon.id)} button[aria-label^="Note"]`)
+    await phone.waitForSelector('[role=dialog] #meal-note')
+    const seen = await phone.evaluate(() => document.querySelector('[role=dialog]').textContent)
+    check('tap: dots open the meal, note names its reader', seen.includes('Note for Shallaine') && seen.includes('Shallaine reads this'), '')
+    const pick = (label) => phone.evaluate((label) => [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === label)?.click(), label)
+    await pick('Johnny only')
+    m = await waitMeal(melon.id, (x) => x.eaters === 'johnny')
+    check('meal: who eats is saved', m?.eaters === 'johnny', m?.eaters)
+    await phone.type('#meal-note', 'Less salt')
+    await pick('Save note for Shallaine')
+    m = await waitMeal(melon.id, (x) => x.note === 'Less salt')
+    check('meal: note is saved', m?.note === 'Less salt', m?.note)
+    await sleep(500)
   }
 
   // 8. press and hold, then let go in place: no move, no navigation
@@ -264,7 +264,7 @@ try {
     check('tap: title opens the recipe', phone.url().includes('/recipes/'), phone.url())
     await phone.goBack({ waitUntil: 'networkidle2' })
     await phone.waitForSelector(chip(soup.id))
-    await phone.waitForFunction(() => document.body.textContent.includes('● live'), { timeout: 30000 }).catch(() => {})
+    await phone.waitForFunction(() => document.querySelector('main')?.dataset.live === 'live', { timeout: 30000 }).catch(() => {})
   }
 
   // 10. long drag with auto-scroll: Mon breakfast -> Sat dinner
@@ -295,8 +295,7 @@ try {
   await desk.bringToFront()
   await desk.reload({ waitUntil: 'networkidle2' })
   await desk.waitForSelector(chip(wrapWed.id))
-  await desk.waitForFunction(() => document.body.textContent.includes('● live'), { timeout: 30000 }).catch(() => {})
-  await desk.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Got it')?.click())
+  await desk.waitForFunction(() => document.querySelector('main')?.dataset.live === 'live', { timeout: 30000 }).catch(() => {})
   await scrollTo(desk, slot(day(2), 'breakfast'), 150)
   {
     const a = await rectOf(desk, chip(wrapWed.id))

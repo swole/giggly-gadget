@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { findRecipeImage } from "@/lib/image-search";
 import { secretGate } from "@/lib/role.server";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -39,6 +40,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  bustRecipes();
   return NextResponse.json(report);
 }
 

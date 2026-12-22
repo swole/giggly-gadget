@@ -1,44 +1,55 @@
 @import "tailwindcss";
 
+/* Giggly Gadget: a fried egg on a blue enamel plate.
+   Cobalt speckled enamel carries every page header, egg white is the page, the yolk is the
+   one warm accent. Colour does a job here:
+     brand   the thing to press, and "tried" on a plate's rim
+     yolk    liked, chosen, celebrated; also anything written for the cook
+     leaf    done
+     chilli  wrong, missing or about to be deleted. Never decoration. */
 @theme {
-  /* Rustic kitchen palette — cream page, ivory recipe cards, terracotta actions.
-     V4: kraft table → warm cream (the kraft read as brown). Card/page fill contrast
-     is now slight on purpose; separation is carried by the espresso hairlines and
-     card-lift shadows from V3 — do not soften those back to the pre-V3 values. */
-  --color-paper: #f7efdc;       /* warm cream page (was kraft #ecd9b0) */
-  --color-paper-2: #e9d6ab;     /* sand accent — skeletons, wells, image placeholders */
-  --color-card: #fffdf6;        /* ivory card — one step brighter than the page */
-  --color-sand: #d9c08a;
-  --color-line: #9c7c46;        /* espresso-wheat hairline, reads at 1px (was #b89a64) */
-  --color-line-soft: #c3a771;   /* lighter dividers */
+  --color-page: #f3f6fc;
+  --color-well: #e3eaf8;
+  --color-card: #ffffff;
+  --color-line: #c6d2ec;
+  --color-line-soft: #dfe7f6;
 
-  --color-ink: #1c0f06;         /* deep espresso */
-  --color-body: #33200f;        /* darker walnut */
-  --color-muted: #5d4128;       /* labels now clearly legible (was #6f513a) */
-  --color-faint: #83643f;
+  --color-ink: #101b4b;
+  --color-body: #26315f;
+  --color-muted: #515c8a;
+  --color-faint: #66709a;
 
-  --color-terra: #b1402a;       /* terracotta — THE action colour */
-  --color-terra-dark: #8c2f1f;  /* hover / pressed */
-  --color-clay: #d56a35;        /* warm orange */
-  --color-sage: #476135;        /* herb green, darkened for small text */
-  --color-mustard: #b47c17;     /* rich gold */
-  --color-plum: #6a3838;
-  --color-cream: #fff5dc;       /* text-on-solid-button cream */
+  --color-brand: #1f3fc4;
+  --color-brand-deep: #152c91;
+  --color-brand-tint: #e4eafc;
+  --color-yolk: #ffc22e;
+  --color-yolk-deep: #835400;
+  --color-yolk-tint: #fff2cc;
+  --color-leaf: #14714a;
+  --color-leaf-tint: #dcf2e6;
+  --color-chilli: #c42a26;
+  --color-chilli-tint: #fde8e5;
 
-  --font-display: var(--font-display), "Iowan Old Style", Georgia, serif;
-  --font-sans: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: var(--font-bagel), "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --radius-btn: 0.875rem;
+  --radius-card: 1.25rem;
+  --radius-sheet: 1.75rem;
+
+  --shadow-card: 0 1px 2px rgb(16 27 75 / 0.06), 0 10px 24px -18px rgb(16 27 75 / 0.45);
+  --shadow-sheet: 0 -12px 48px -12px rgb(16 27 75 / 0.4);
 }
 
 html,
 body {
-  background: var(--color-paper);
+  background: var(--color-page);
   color: var(--color-body);
   font-family: var(--font-sans);
-  font-feature-settings: "ss01", "cv11";
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
+button, a, label, summary { touch-action: manipulation; }
 
 @supports (padding: max(0px)) {
   body {
@@ -47,239 +58,253 @@ body {
   }
 }
 
-/* Soft paper-grain — warm and barely there */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  opacity: 0.08;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.2 0 0 0 0 0.12 0 0 0 0 0.06 0 0 0 1 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-}
-
-/* Display utility: variable Fraunces with editorial warmth */
+/* In a layer, so a utility on the element always wins. */
+@layer components {
 .font-display {
   font-family: var(--font-display);
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-  font-feature-settings: "ss01", "ss02", "dlig", "liga";
-  letter-spacing: -0.012em;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
-.font-display-italic {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-variation-settings: "opsz" 144, "SOFT" 100;
-}
-
-/* Hand-drawn wavy underline used on hover for cards */
-.deco-wave {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='6' viewBox='0 0 40 6'><path d='M0 3 Q5 0 10 3 T20 3 T30 3 T40 3' stroke='%23c8553d' stroke-width='1.4' fill='none' stroke-linecap='round'/></svg>");
-  background-repeat: repeat-x;
-  background-position: 0 100%;
-  background-size: 40px 5px;
-  padding-bottom: 6px;
+/* The enamel: flat cobalt with the white flecks of speckled camping ware. */
+.enamel {
+  background-color: var(--color-brand);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><g fill='white'><circle cx='12' cy='22' r='1.1' opacity='.55'/><circle cx='37' cy='9' r='.7' opacity='.4'/><circle cx='61' cy='31' r='1.5' opacity='.45'/><circle cx='88' cy='14' r='.8' opacity='.6'/><circle cx='121' cy='27' r='1.2' opacity='.35'/><circle cx='149' cy='8' r='.9' opacity='.5'/><circle cx='171' cy='36' r='1.4' opacity='.4'/><circle cx='23' cy='58' r='.8' opacity='.5'/><circle cx='49' cy='72' r='1.2' opacity='.3'/><circle cx='78' cy='55' r='.7' opacity='.6'/><circle cx='104' cy='68' r='1.6' opacity='.35'/><circle cx='137' cy='59' r='.8' opacity='.5'/><circle cx='163' cy='79' r='1' opacity='.45'/><circle cx='8' cy='97' r='1.4' opacity='.35'/><circle cx='34' cy='112' r='.8' opacity='.55'/><circle cx='66' cy='99' r='1' opacity='.4'/><circle cx='93' cy='117' r='.7' opacity='.6'/><circle cx='126' cy='101' r='1.3' opacity='.4'/><circle cx='154' cy='121' r='.7' opacity='.5'/><circle cx='18' cy='143' r='1' opacity='.45'/><circle cx='45' cy='158' r='1.5' opacity='.3'/><circle cx='73' cy='139' r='.8' opacity='.55'/><circle cx='101' cy='163' r='1.1' opacity='.4'/><circle cx='131' cy='146' r='.7' opacity='.6'/><circle cx='169' cy='165' r='1.2' opacity='.35'/></g></svg>");
+  background-size: 180px 180px;
 }
 
 .scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
-}
+.scrollbar-none::-webkit-scrollbar { display: none; }
 
-/* ---- Button system: three clear tiers instead of a page of same-weight outlines. ---- */
-/* Primary: solid terracotta. The one thing to press. */
-.btn-primary {
+/* ---- Buttons: enamel keys. A darker lower lip, and they go down when pressed. ---- */
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
-  border-radius: 9999px;
-  background: var(--color-terra);
-  color: var(--color-cream);
-  border: 1px solid var(--color-terra-dark);
-  box-shadow: 0 1px 0 rgba(255, 245, 220, 0.35) inset, 0 2px 6px -1px rgba(92, 31, 18, 0.45);
-  transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-btn);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, box-shadow 0.1s ease, transform 0.1s ease, color 0.15s ease;
 }
-.btn-primary:hover { background: var(--color-terra-dark); }
-.btn-primary:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(255, 245, 220, 0.25) inset, 0 1px 2px rgba(92, 31, 18, 0.4); }
-.btn-primary:disabled { opacity: 0.55; transform: none; }
+.btn:active { transform: translateY(2px); }
+.btn:disabled { opacity: 0.5; transform: none; pointer-events: none; }
+.btn-sm { min-height: 2.25rem; padding: 0.3rem 0.75rem; font-size: 0.8125rem; border-radius: 0.7rem; }
 
-/* Secondary: solid ink. Strong but calmer than terra. */
-.btn-ink {
+.btn-primary { background: var(--color-brand); color: #fff; box-shadow: 0 3px 0 var(--color-brand-deep); }
+.btn-primary:hover { background: #1a36ad; }
+.btn-primary:active { box-shadow: 0 1px 0 var(--color-brand-deep); }
+
+.btn-yolk { background: var(--color-yolk); color: var(--color-ink); box-shadow: 0 3px 0 #d99a00; }
+.btn-yolk:hover { background: #ffcb4c; }
+.btn-yolk:active { box-shadow: 0 1px 0 #d99a00; }
+
+.btn-quiet { background: var(--color-card); color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-line); }
+.btn-quiet:hover { box-shadow: inset 0 0 0 1.5px var(--color-brand); color: var(--color-brand); }
+
+.btn-ghost { background: transparent; color: var(--color-brand); }
+.btn-ghost:hover { background: var(--color-brand-tint); }
+
+.btn-danger { background: var(--color-card); color: var(--color-chilli); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-chilli) 45%, transparent); }
+.btn-danger:hover { background: var(--color-chilli-tint); }
+
+/* On the enamel header. */
+.btn-glass { background: rgb(255 255 255 / 0.16); color: #fff; }
+.btn-glass:hover { background: rgb(255 255 255 / 0.26); }
+
+.icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
-  border-radius: 9999px;
-  background: var(--color-ink);
-  color: var(--color-cream);
-  border: 1px solid var(--color-ink);
-  box-shadow: 0 2px 6px -1px rgba(28, 15, 6, 0.35);
-  transition: background 0.15s ease, transform 0.1s ease;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-btn);
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
 }
-.btn-ink:hover { background: var(--color-terra); border-color: var(--color-terra-dark); }
-.btn-ink:active { transform: translateY(1px); }
-.btn-ink:disabled { opacity: 0.55; transform: none; }
+.icon-btn:active { transform: scale(0.94); }
 
-/* Tertiary: bordered pill on card. Visible at rest, terra on hover. */
-.btn-quiet {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
-  border-radius: 9999px;
-  background: var(--color-card);
-  color: var(--color-body);
-  border: 1px solid var(--color-line);
-  box-shadow: 0 1px 3px -1px rgba(92, 65, 40, 0.25);
-  transition: color 0.15s ease, border-color 0.15s ease, transform 0.1s ease, background 0.15s ease;
-}
-.btn-quiet:hover { border-color: var(--color-terra); color: var(--color-terra); }
-.btn-quiet:active { transform: translateY(1px); }
-.btn-quiet:disabled { opacity: 0.55; transform: none; }
-
-/* Every interactive control gets a visible keyboard focus — buttons, links,
-   checkboxes and star controls included, not just the pill classes. */
-button:focus-visible, a:focus-visible, input:focus-visible,
-.btn-primary:focus-visible, .btn-ink:focus-visible, .btn-quiet:focus-visible,
-.chip-toggle:focus-visible {
-  outline: 2px solid var(--color-terra);
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--color-yolk);
   outline-offset: 2px;
 }
 
-/* Theme chips in the randomizer: off = quiet bordered, on = solid ink with a tick of lift. */
+.field {
+  width: 100%;
+  border-radius: var(--radius-btn);
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1.5px var(--color-line);
+  padding: 0.65rem 0.9rem;
+  font-size: 1rem;
+}
+/* Grows with what is typed, where the browser can. */
+.field-grow { field-sizing: content; min-height: 4.5rem; resize: vertical; }
+.field::placeholder { color: var(--color-faint); }
+.field:focus { outline: none; box-shadow: inset 0 0 0 2px var(--color-brand); }
+
+/* Pick-one and pick-many options in sheets. */
 .chip-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 0.75rem;
+  background: var(--color-page);
+  color: var(--color-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.13s ease, color 0.13s ease;
+}
+.chip-toggle:hover { background: var(--color-well); }
+.chip-toggle[data-on="true"] { background: var(--color-brand); color: #fff; }
+.chip-toggle:disabled { opacity: 0.4; }
+
+.card { background: var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+
+/* ---- The plate. Its rim says where the dish stands: dashed = never tried, cobalt = tried, yolk = go-to. ---- */
+.plate {
+  --rim: #8ea2de;
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
   border-radius: 9999px;
-  border: 1px solid var(--color-line);
-  background: var(--color-card);
-  color: var(--color-muted);
-  transition: all 0.13s ease;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(16 27 75 / 0.12), 0 14px 22px -14px rgb(16 27 75 / 0.5);
 }
-.chip-toggle:hover { border-color: var(--color-terra); color: var(--color-terra); }
-.chip-toggle[data-on="true"] {
-  border-color: var(--color-ink);
-  background: var(--color-ink);
-  color: var(--color-cream);
-  box-shadow: 0 2px 5px -1px rgba(28, 15, 6, 0.4);
+.plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 3px solid var(--rim);
+  pointer-events: none;
+}
+.plate[data-status="new"]::after { border-style: dashed; --rim: #7f95da; }
+.plate[data-status="tried"]::after { --rim: var(--color-brand); }
+.plate[data-status="goto"]::after { --rim: var(--color-yolk); border-width: 4px; }
+.plate-sm::after { border-width: 2px !important; }
+.plate > .plate-food {
+  /* inset, since a padding in % would follow the width of whatever holds the plate */
+  position: absolute;
+  inset: 7%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--color-well);
+}
+.plate img { width: 100%; height: 100%; object-fit: cover; }
 }
 
-/* Day cards: crisp recipe-card lift off the kraft table. */
-.card-lift {
-  box-shadow:
-    0 1px 0 rgba(255, 250, 240, 0.6) inset,
-    0 1px 2px rgba(85, 55, 25, 0.12),
-    0 8px 22px -12px rgba(85, 55, 25, 0.45);
+/* ---- Motion ---- */
+@keyframes slide-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
 }
+.animate-slide-up { animation: slide-up 0.26s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
 
-/* The die wobbles while a roll is in flight. */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.animate-fade-in { animation: fade-in 0.18s ease both; }
+
+/* The yolk giggles: a side-to-side jelly wobble. */
+@keyframes giggle {
+  0%, 100% { transform: rotate(0) scale(1, 1); }
+  20% { transform: rotate(-7deg) scale(1.04, 0.96); }
+  40% { transform: rotate(6deg) scale(0.97, 1.03); }
+  60% { transform: rotate(-4deg) scale(1.03, 0.97); }
+  80% { transform: rotate(3deg) scale(0.99, 1.01); }
+}
+.giggle { transform-box: fill-box; transform-origin: 50% 85%; animation: giggle 0.7s ease-in-out both; }
+.giggle-loop { transform-box: fill-box; transform-origin: 50% 85%; animation: giggle 0.9s ease-in-out infinite; }
+
 @keyframes dice-roll {
-  0% { transform: rotate(0deg) scale(1); }
+  0%, 100% { transform: rotate(0) scale(1); }
   25% { transform: rotate(-18deg) scale(1.15); }
   50% { transform: rotate(14deg) scale(1.05); }
   75% { transform: rotate(-8deg) scale(1.12); }
-  100% { transform: rotate(0deg) scale(1); }
 }
-.animate-dice {
-  display: inline-block;
-  animation: dice-roll 0.5s ease-in-out infinite;
-}
-/* A freshly rolled chip announces itself with a mustard flash that settles. */
+.animate-dice { display: inline-block; animation: dice-roll 0.5s ease-in-out infinite; }
+
 @keyframes rolled-in {
-  0% { background-color: color-mix(in srgb, var(--color-mustard) 35%, var(--color-card)); transform: scale(0.92); }
-  60% { transform: scale(1.03); }
-  100% { background-color: var(--color-card); transform: scale(1); }
+  0% { background-color: var(--color-yolk); transform: scale(0.94); }
+  60% { transform: scale(1.02); }
+  100% { transform: scale(1); }
 }
-.animate-rolled-in { animation: rolled-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.animate-rolled-in { animation: rolled-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 
-@keyframes slide-up {
-  from {
-    transform: translateY(8%);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-.animate-slide-up {
-  animation: slide-up 0.22s cubic-bezier(0.32, 0.72, 0.32, 1) both;
-}
-
-/* Small celebrations: a cheer pill that pops and emoji that drift up, then vanish. */
 @keyframes cheer-pop {
   0% { transform: scale(0.6) translateY(6px); opacity: 0; }
-  18% { transform: scale(1.06) translateY(0); opacity: 1; }
-  70% { transform: scale(1) translateY(0); opacity: 1; }
+  18% { transform: scale(1.06); opacity: 1; }
+  70% { transform: scale(1); opacity: 1; }
   100% { transform: scale(0.96) translateY(-6px); opacity: 0; }
 }
-.animate-cheer {
-  animation: cheer-pop 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
+.animate-cheer { animation: cheer-pop 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
 @keyframes float-up {
   0% { transform: translateY(0) rotate(-8deg); opacity: 0; }
   15% { opacity: 1; }
   100% { transform: translateY(-120px) rotate(10deg); opacity: 0; }
 }
-.animate-float-up {
-  animation: float-up 1.8s ease-out both;
-}
-/* Grocery check: the row settles as it is ticked. */
+.animate-float-up { animation: float-up 1.8s ease-out both; }
+
 @keyframes tick-in {
   0% { transform: scale(0.7); }
   60% { transform: scale(1.15); }
   100% { transform: scale(1); }
 }
-.animate-tick-in {
-  animation: tick-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-/* Membership card: the white code panel is presented, like a card out of a wallet. */
+.animate-tick-in { animation: tick-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
 @keyframes scan-in {
   from { transform: translateY(14px) scale(0.97); opacity: 0; }
-  to { transform: translateY(0) scale(1); opacity: 1; }
+  to { transform: none; opacity: 1; }
 }
-.animate-scan-in {
-  animation: scan-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+.animate-scan-in { animation: scan-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Planner drag: the held meal comes up off the page into its tilt. */
+@keyframes lift { from { rotate: 0deg; scale: 1; box-shadow: 0 1px 3px -1px rgb(16 27 75 / 0.3); } }
+.animate-lift { animation: lift 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skeleton {
+  background: linear-gradient(100deg, var(--color-well) 40%, #f0f4fd 50%, var(--color-well) 60%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
 }
-/* Planner drag: the held meal comes up off the page into its tilt (only a from-frame, so it
-   settles on the element's own rotate / scale / shadow). */
-@keyframes lift {
-  from { rotate: 0deg; scale: 1; box-shadow: 0 1px 3px -1px rgba(85, 55, 25, 0.3); }
-}
-.animate-lift {
-  animation: lift 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
+
+/* Opening a dish: the plate travels, the rest crossfades quickly. */
+::view-transition-group(.dish) { animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.14s; }
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-cheer, .animate-float-up, .animate-tick-in, .animate-slide-up, .animate-dice, .animate-rolled-in, .animate-scan-in, .animate-lift { animation: none; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
-/* Inputs: 16px on touch screens stops iOS zooming the page when a field is focused. */
-@media (pointer: coarse) {
-  input, select, textarea { font-size: 16px; }
+
+/* 16px on touch screens stops iOS zooming the page when a field is focused. */
+@layer base {
+  @media (pointer: coarse) {
+    input, select, textarea { font-size: 16px; }
+  }
 }
 
 /* Paper stays on screen; ink goes on paper. */
 @media print {
   nav { display: none !important; }
   body { background: #fff !important; }
-  body::before { display: none !important; }
 }
 
-/* Tab-bar shortcut numbers: only where there is a keyboard to press them with.
-   Phones and tablets keep the bar exactly as it was. */
-.kbd-hint {
-  display: none;
-}
+/* Tab-bar shortcut numbers: only where there is a keyboard to press them with. */
+.kbd-hint { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .kbd-hint {
-    display: block;
-  }
+  .kbd-hint { display: block; }
 }

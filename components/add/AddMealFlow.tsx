@@ -1,8 +1,9 @@
 "use client";
 
-// Add a meal: paste a link (web page, YouTube, TikTok), paste text, or photograph a page →
-// Claude structures it → edit → create in Notion → sync → open the recipe. Ingredient lines
-// show the parser's verdict live, so what gets saved is what the grocery builder can read.
+// Add a dish: one box takes a link (web page, YouTube, TikTok) or the recipe itself, or
+// photograph a page. Claude structures it, you check it, it lands in Notion and syncs, and the
+// recipe opens. Ingredient lines without an amount are flagged as you type, so what gets saved
+// is what the shopping list can read.
 // Deep link: /add?url=… auto-runs (Android share sheet → manifest share_target lands here).
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,11 +12,13 @@ import { CUISINES, DIFFICULTIES, MEAL_TYPES, TAGS, type RecipeDraft, type Extrac
 import { parseIngredient } from "@/lib/ingredients/parse";
 import { downscaleImage } from "@/lib/image-downscale";
 import { detectVideo, firstUrlIn, platformLabel } from "@/lib/extract/video";
-import { isPlanner, labelFor } from "@/lib/role";
+import { isPlanner } from "@/lib/role";
 import type { RecipeSource } from "@/lib/notion-writer";
 import { useRole } from "@/components/role/RoleProvider";
+import { CameraIcon, CheckIcon, CopyIcon, PinIcon, PlayIcon, PlusIcon, XIcon } from "@/components/icons";
+import { PageHead } from "@/components/ui/PageHead";
+import { EmptyState, Yolk } from "@/components/ui/Yolk";
 
-type Tab = "url" | "text" | "photo";
 type Stage = "input" | "extracting" | "edit" | "creating";
 
 export type ExtractMedia = {
@@ -29,40 +32,40 @@ export type ExtractMedia = {
   linked_recipe_url: string | null;
 };
 
-const input =
-  "w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] px-4 py-3 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-faint)] focus:border-[var(--color-terra)] focus:outline-none";
-const label = "text-[12px] uppercase tracking-[0.06em] text-[var(--color-muted)]";
-const primary =
-  "rounded-full bg-[var(--color-ink)] px-5 py-3 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--color-cream)] shadow-sm transition-all hover:bg-[var(--color-terra)] active:scale-[0.98] disabled:opacity-50";
-const ghost =
-  "rounded-full border border-[var(--color-line)] px-4 py-2 text-[12px] uppercase tracking-[0.06em] text-[var(--color-muted)] hover:border-[var(--color-terra)] hover:text-[var(--color-terra)] active:scale-[0.98]";
+const sectionHead = "text-base font-semibold text-ink";
+
+/** A box holding just a link is a link; anything longer is the recipe itself. */
+function linkIn(t: string): string | null {
+  const u = firstUrlIn(t);
+  return u && t.replace(u, "").trim().length < 40 ? u : null;
+}
 
 export function AddMealFlow({ initialUrl = null, initialText = null }: { initialUrl?: string | null; initialText?: string | null }) {
   const role = useRole();
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(initialText && !initialUrl ? "text" : "url");
   const [stage, setStage] = useState<Stage>("input");
-  const [url, setUrl] = useState(initialUrl ?? "");
-  const [text, setText] = useState(initialText ?? "");
-  const [photoName, setPhotoName] = useState<string | null>(null);
-  const [photo, setPhoto] = useState<{ media_type: "image/jpeg"; data_base64: string } | null>(null);
+  const [text, setText] = useState(initialUrl ?? initialText ?? "");
+  const [reading, setReading] = useState<"link" | "text" | "photo">("link");
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
   const [media, setMedia] = useState<ExtractMedia | null>(null);
-  const [source, setSource] = useState<RecipeSource>("Claude");
   const [wantToTry, setWantToTry] = useState(true);
   const [canPaste, setCanPaste] = useState(false);
   const autoRan = useRef(false);
-  const urlRef = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
 
-  const video = useMemo(() => (url.trim() ? detectVideo(url.trim()) : null), [url]);
+  const link = useMemo(() => linkIn(text), [text]);
+  const video = useMemo(() => (link ? detectVideo(link) : null), [link]);
   const planner = isPlanner(role);
+  // Whoever adds it owns it; "Claude" as a source is for recipes Claude made up.
+  const source: RecipeSource = role === "lydia" ? "Lydia" : "Johnny";
 
   async function runExtract(src: ExtractSource) {
     setError(null);
     setWarnings([]);
     setMedia(null);
+    setReading(src.kind === "url" ? "link" : src.kind === "text" ? "text" : "photo");
     setStage("extracting");
     try {
       const res = await fetch("/api/recipes/extract", {
@@ -72,7 +75,7 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
       });
       const j = (await res.json()) as { draft?: RecipeDraft; warnings?: string[]; media?: ExtractMedia | null; error?: string };
       if (!res.ok || !j.draft) {
-        setError(j.error ?? `Extraction failed (${res.status})`);
+        setError(j.error ?? "That could not be read. Try pasting the text of the recipe.");
         setStage("input");
         return;
       }
@@ -81,8 +84,8 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
       setWarnings(j.warnings ?? []);
       setStage("edit");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e) {
-      setError(e instanceof Error ? `Network problem: ${e.message}` : "Network problem");
+    } catch {
+      setError("No connection. Try again.");
       setStage("input");
     }
   }
@@ -103,72 +106,54 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
     return () => clearTimeout(t);
   }, [initialUrl, planner]);
 
-  if (!planner) {
+  if (!planner)
     return (
-      <main className="relative z-10 mx-auto max-w-2xl px-4 pt-10 sm:px-6">
-        <span className={label}>Add a meal</span>
-        <p className="font-display-italic mt-3 text-2xl text-[var(--color-body)]">Johnny and Lydia add meals.</p>
-        <p className="mt-2 text-sm text-[var(--color-muted)]">Switch person from the bar below if that&rsquo;s you.</p>
+      <main>
+        <PageHead title="Add a dish" />
+        <EmptyState title="Johnny and Lydia add the dishes.">Tell them what you would like to cook.</EmptyState>
       </main>
     );
-  }
 
   async function onPhoto(f: File | undefined) {
     if (!f) return;
     setError(null);
     try {
       const d = await downscaleImage(f);
-      setPhoto({ media_type: d.media_type, data_base64: d.data_base64 });
-      setPhotoName(`${f.name} · ${d.width}×${d.height}`);
+      await runExtract({ kind: "image", media_type: d.media_type, data_base64: d.data_base64 });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : "That photo could not be opened.");
     }
   }
 
-  async function pasteLink() {
+  async function read(t: string) {
+    setError(null);
+    const u = linkIn(t);
+    if (!u) {
+      if (t.trim().length < 20) {
+        setError("Paste a link, or the whole recipe.");
+        box.current?.focus();
+        return;
+      }
+      await runExtract({ kind: "text", text: t });
+      return;
+    }
+    const v = detectVideo(u);
+    if (v?.platform === "instagram" || v?.platform === "facebook") {
+      setError(`${platformLabel(v.platform)} does not let apps read posts. Copy the caption and paste it here, or use a screenshot.`);
+      return;
+    }
+    await runExtract({ kind: "url", url: u });
+  }
+
+  async function paste() {
     try {
       const t = (await navigator.clipboard.readText()).trim();
-      const u = firstUrlIn(t);
-      if (u) {
-        setUrl(u);
-        setTab("url");
-        await runExtract({ kind: "url", url: u });
-      } else if (t.length >= 20) {
-        setText(t);
-        setTab("text");
-      } else {
-        setError("Nothing that looks like a link on the clipboard. Copy the link first, then tap Paste.");
-        urlRef.current?.focus();
-      }
+      setText(t);
+      if (linkIn(t)) await read(t);
+      else box.current?.focus();
     } catch {
-      setError("Could not read the clipboard — paste into the box instead.");
-      urlRef.current?.focus();
-    }
-  }
-
-  function extract() {
-    setError(null);
-    if (tab === "url") {
-      const u = url.trim();
-      if (!u) {
-        setError("Paste a link first");
-        urlRef.current?.focus();
-        return;
-      }
-      const v = detectVideo(u);
-      if (v?.platform === "instagram" || v?.platform === "facebook") {
-        setError(
-          `${platformLabel(v.platform)} does not let apps read posts. Copy the caption (tap ··· → Copy) and use Paste text, or screenshot the recipe and use Photo.`,
-        );
-        return;
-      }
-      void runExtract({ kind: "url", url: u });
-    } else if (tab === "text") {
-      if (text.trim().length < 20) return setError("Paste the recipe text first");
-      void runExtract({ kind: "text", text });
-    } else {
-      if (!photo) return setError("Take or choose a photo first");
-      void runExtract({ kind: "image", ...photo });
+      setError("The clipboard is not readable here. Paste into the box instead.");
+      box.current?.focus();
     }
   }
 
@@ -184,7 +169,7 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
       });
       const j = (await res.json()) as { id?: string; error?: string; synced?: boolean; issues?: unknown[] };
       if (!res.ok || !j.id) {
-        setError(j.error ?? `Create failed (${res.status})`);
+        setError(j.error ?? "It did not save. Try again.");
         setStage("edit");
         return;
       }
@@ -199,136 +184,75 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
         } catch {}
       }
       if (!synced) {
-        setError("Created in Notion, but the app could not sync it yet. It will appear after the nightly sync, or open Recipes and pull to refresh later.");
+        setError("It is saved in Notion but has not reached the app yet. It will be in Recipes tomorrow morning at the latest.");
         setStage("edit");
         return;
       }
       router.push(`/recipes/${j.id}?new=1`);
-    } catch (e) {
-      setError(e instanceof Error ? `Network problem: ${e.message}` : "Network problem");
+    } catch {
+      setError("No connection. Try again.");
       setStage("edit");
     }
   }
 
-  const extracting = stage === "extracting";
-  const extractingCopy = video?.platform === "youtube"
-    ? "Watching the video for you — reading the description and captions…"
-    : video?.platform === "tiktok"
-      ? "Reading the TikTok caption…"
-      : tab === "photo"
-        ? "Reading the photo…"
-        : "Reading the recipe…";
+  const checking = stage === "edit" || stage === "creating";
 
   return (
-    <main className="relative z-10 mx-auto max-w-2xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
-      <header className="mb-6">
-        <span className={label}>Add a meal</span>
-        <h1 className="font-display-italic mt-3 text-4xl leading-none text-[var(--color-ink)] sm:text-5xl">
-          {stage === "edit" || stage === "creating" ? "Check it over" : "Bring a recipe in"}
-        </h1>
-        <p className="mt-2 text-sm text-[var(--color-muted)]">
-          {stage === "edit" || stage === "creating"
-            ? "Fix anything Claude got wrong. Ingredient lines need a quantity first so the grocery list can read them."
-            : "A link (recipe site, YouTube, TikTok), pasted text, or a photo of a cookbook page. Claude turns it into the house format and you confirm."}
-        </p>
-      </header>
+    <main>
+      <PageHead title={checking ? "Check it over" : "Add a dish"} sub={checking ? "Fix anything that looks off, then save." : "From a link, a video, a photo or plain text."} />
+      <div className="mx-auto max-w-3xl px-4 pb-6 pt-1 sm:px-6">
+        {error && (
+          <p role="alert" className="mb-4 rounded-2xl bg-chilli-tint px-4 py-3 text-[15px] text-chilli">
+            {error}
+          </p>
+        )}
 
-      {error && (
-        <div role="alert" className="mb-4 rounded-xl border border-[var(--color-terra)]/40 bg-[var(--color-terra)]/10 px-4 py-3 text-sm text-[var(--color-terra-dark)]">
-          {error}
-        </div>
-      )}
-
-      {(stage === "input" || stage === "extracting") && (
-        <section aria-busy={extracting}>
-          <div role="tablist" className="flex overflow-hidden rounded-full border border-[var(--color-line)] text-[11px] uppercase tracking-[0.08em]">
-            {(["url", "text", "photo"] as Tab[]).map((t) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                disabled={extracting}
-                className={`flex-1 px-3 py-2.5 transition-colors ${tab === t ? "bg-[var(--color-terra)] text-[var(--color-cream)]" : "text-[var(--color-muted)]"}`}
-              >
-                {t === "url" ? "Link" : t === "text" ? "Paste text" : "Photo"}
-              </button>
-            ))}
+        {stage === "extracting" && (
+          <div className="flex flex-col items-center px-6 py-14 text-center" aria-live="polite">
+            <Yolk mood="wow" size={120} wobble="loop" className="drop-shadow-[0_10px_14px_rgb(16_27_75/0.18)]" />
+            <p className="font-display mt-5 text-2xl text-ink">
+              {reading === "photo" ? "Reading the photo" : video?.platform === "youtube" ? "Going through the video" : video?.platform === "tiktok" ? "Reading the caption" : "Reading the recipe"}
+            </p>
+            <p className="mt-1.5 text-[15px] text-muted">This takes 15 to 40 seconds.</p>
           </div>
+        )}
 
-          <div className="mt-4">
-            {tab === "url" && (
-              <div>
-                <div className="flex gap-2">
-                  <input
-                    ref={urlRef}
-                    className={input}
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") extract();
-                    }}
-                    placeholder="https://… (recipe site, YouTube, TikTok)"
-                    inputMode="url"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    aria-label="Recipe link"
-                    disabled={extracting}
-                  />
-                  {canPaste && !url && (
-                    <button type="button" onClick={pasteLink} disabled={extracting} className={`${ghost} shrink-0 px-4`} aria-label="Paste link from clipboard">
-                      Paste
-                    </button>
-                  )}
-                  {url && !extracting && (
-                    <button type="button" onClick={() => { setUrl(""); urlRef.current?.focus(); }} className={`${ghost} shrink-0 px-3`} aria-label="Clear link">
-                      ×
-                    </button>
-                  )}
-                </div>
-                <div className="mt-2 min-h-[1.25rem] text-xs text-[var(--color-faint)]">
-                  {video?.platform === "youtube" && <span>▶ YouTube — we read the description (and the recipe page it links to), then write the recipe.</span>}
-                  {video?.platform === "tiktok" && <span>♪ TikTok — we read the caption; amounts it leaves out are estimated.</span>}
-                  {(video?.platform === "instagram" || video?.platform === "facebook") && (
-                    <span className="text-[var(--color-terra-dark)]">{platformLabel(video.platform)} blocks apps — copy the caption into Paste text, or screenshot it for Photo.</span>
-                  )}
-                  {!video && !url && <span>Tip: on a phone, copy the link in YouTube / TikTok, come back and tap Paste.</span>}
-                </div>
-              </div>
+        {stage === "input" && (
+          <>
+            <textarea
+              ref={box}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Paste a link or a whole recipe"
+              aria-label="A link or a whole recipe"
+              autoCapitalize="off"
+              spellCheck={false}
+              className={`field resize-none ${link || !text ? "h-28" : "h-72"}`}
+            />
+            {video && (
+              <p className="mt-2 px-1 text-sm text-muted">
+                {video.platform === "youtube"
+                  ? "YouTube: the description and captions become the recipe."
+                  : video.platform === "tiktok"
+                    ? "TikTok: the caption becomes the recipe, and missing amounts are estimated."
+                    : `${platformLabel(video.platform)} blocks apps. Paste the caption, or use a screenshot.`}
+              </p>
             )}
-            {tab === "text" && (
-              <textarea
-                className={`${input} min-h-[14rem]`}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="Paste the whole recipe — title, ingredients, method. A video caption works too."
-                aria-label="Recipe text"
-                disabled={extracting}
-              />
-            )}
-            {tab === "photo" && (
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--color-line)] px-4 py-10 text-center">
-                <span className="text-3xl">📷</span>
-                <span className="mt-2 text-sm text-[var(--color-ink)]">{photoName ?? "Take a photo or choose one"}</span>
-                <span className="mt-1 text-xs text-[var(--color-faint)]">Cookbook page, screenshot of a recipe card, handwriting. Shrunk on your phone before upload.</span>
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} disabled={extracting} />
-              </label>
-            )}
-          </div>
-
-          <div className="mt-5 flex items-center gap-3">
-            <button onClick={extract} disabled={extracting} className={primary}>
-              {extracting ? "Working…" : "Extract"}
+            <button onClick={() => (text.trim() || !canPaste ? void read(text) : void paste())} className="btn btn-primary mt-3 !min-h-13 w-full !text-base">
+              {text.trim() || !canPaste ? (
+                "Read it"
+              ) : (
+                <>
+                  <CopyIcon size={20} /> Paste
+                </>
+              )}
             </button>
-            {extracting && (
-              <span className="text-xs text-[var(--color-faint)]" aria-live="polite">
-                {extractingCopy} <span className="opacity-70">(15–40 s)</span>
-              </span>
-            )}
-          </div>
-        </section>
-      )}
+            <label className="btn btn-quiet mt-3 !min-h-13 w-full cursor-pointer !text-base">
+              <CameraIcon size={21} /> Use a photo
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => void onPhoto(e.target.files?.[0])} />
+            </label>
+          </>
+        )}
 
       {(stage === "edit" || stage === "creating") && draft && (
         <DraftForm
@@ -336,9 +260,6 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
           media={media}
           onChange={setDraft}
           warnings={warnings}
-          source={source}
-          onSource={setSource}
-          me={(labelFor(role) === "Lydia" ? "Lydia" : "Johnny") as RecipeSource}
           wantToTry={wantToTry}
           onWantToTry={setWantToTry}
           busy={stage === "creating"}
@@ -346,35 +267,26 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
           onBack={() => setStage("input")}
         />
       )}
+      </div>
     </main>
   );
 }
 
 function MediaCard({ media }: { media: ExtractMedia }) {
-  const read = [
-    media.linked_recipe_url ? "linked recipe page" : null,
-    media.has_description ? (media.platform === "tiktok" ? "caption" : "description") : null,
-    media.has_transcript ? "captions" : null,
-  ].filter(Boolean);
+  const kind = media.platform === "youtube" ? "YouTube" : media.platform === "tiktok" ? "TikTok" : "Web page";
   return (
-    <a
-      href={media.url}
-      target="_blank"
-      rel="noreferrer"
-      className="flex items-center gap-3 overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-card)] p-2 pr-4 transition-colors hover:border-[var(--color-terra)]"
-    >
+    <a href={media.url} target="_blank" rel="noreferrer" className="card flex items-center gap-3.5 p-3">
       {media.thumbnail_url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={media.thumbnail_url} alt="" className="h-16 w-24 shrink-0 rounded-xl object-cover" loading="lazy" />
+        <img src={media.thumbnail_url} alt="" className="h-18 w-24 shrink-0 rounded-2xl object-cover" loading="lazy" />
       ) : (
-        <span className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl bg-[var(--color-ink)] text-2xl text-[var(--color-cream)]">{media.platform === "tiktok" ? "♪" : media.platform === "web" ? "⌘" : "▶"}</span>
+        <span className="flex h-18 w-24 shrink-0 items-center justify-center rounded-2xl bg-brand text-white">
+          <PlayIcon size={26} />
+        </span>
       )}
       <span className="min-w-0">
-        <span className={label}>{media.platform === "youtube" ? "▶ YouTube" : media.platform === "tiktok" ? "♪ TikTok" : "⌘ Web"}{media.author ? ` · ${media.author}` : ""}</span>
-        <span className="mt-0.5 block truncate text-sm text-[var(--color-ink)]">{media.title ?? media.url}</span>
-        <span className="block text-[11px] text-[var(--color-faint)]">
-          {media.platform === "web" ? "Photo from the page becomes the recipe image · opens the page" : `${read.length ? `Read the ${read.join(" + ")}` : "Only the title was readable"} · opens the video`}
-        </span>
+        <span className="line-clamp-2 text-[15px] font-semibold leading-tight text-ink">{media.title ?? media.url}</span>
+        <span className="mt-0.5 block truncate text-sm text-muted">{[kind, media.author].filter(Boolean).join(", ")}</span>
       </span>
     </a>
   );
@@ -385,9 +297,6 @@ function DraftForm({
   media,
   onChange,
   warnings,
-  source,
-  onSource,
-  me,
   wantToTry,
   onWantToTry,
   busy,
@@ -398,9 +307,6 @@ function DraftForm({
   media: ExtractMedia | null;
   onChange: (d: RecipeDraft) => void;
   warnings: string[];
-  source: RecipeSource;
-  onSource: (s: RecipeSource) => void;
-  me: RecipeSource;
   wantToTry: boolean;
   onWantToTry: (v: boolean) => void;
   busy: boolean;
@@ -408,208 +314,148 @@ function DraftForm({
   onBack: () => void;
 }) {
   const set = <K extends keyof RecipeDraft>(k: K, v: RecipeDraft[K]) => onChange({ ...draft, [k]: v });
-  const verdicts = useMemo(() => draft.ingredients.map((l) => parseIngredient(`- ${l}`)), [draft.ingredients]);
-  const unparsed = verdicts.filter((v) => !v.scalable && !v.to_taste).length;
+  const noAmount = useMemo(
+    () =>
+      draft.ingredients.map((l) => {
+        if (!l.trim()) return false;
+        const v = parseIngredient(`- ${l}`);
+        return !v.scalable && !v.to_taste;
+      }),
+    [draft.ingredients],
+  );
+  const missing = noAmount.filter(Boolean).length;
+  const patch = (k: "ingredients" | "steps", i: number, v: string) => set(k, draft[k].map((x, j) => (j === i ? v : x)));
+  const drop = (k: "ingredients" | "steps", i: number) => set(k, draft[k].filter((_, j) => j !== i));
 
   return (
-    <section className="space-y-6">
+    <div className="space-y-7">
       {media && <MediaCard media={media} />}
-
       {warnings.length > 0 && (
-        <ul className="rounded-xl bg-[var(--color-mustard)]/15 px-4 py-3 text-xs text-[var(--color-ink)]">
-          {warnings.map((w, i) => (
-            <li key={i}>· {w}</li>
+        <ul className="space-y-1 rounded-2xl bg-yolk-tint px-4 py-3 text-[15px] text-ink">
+          {warnings.map((w) => (
+            <li key={w}>{w}</li>
           ))}
         </ul>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-        <div>
-          <div className={label}>Title</div>
-          <input className={`${input} mt-1 font-display text-lg`} value={draft.title} onChange={(e) => set("title", e.target.value)} aria-label="Title" />
-        </div>
-        <div>
-          <div className={label}>Emoji</div>
-          <input className={`${input} mt-1 w-20 text-center text-xl`} value={draft.emoji ?? ""} onChange={(e) => set("emoji", e.target.value || null)} maxLength={4} aria-label="Emoji" />
+      <div className="space-y-3">
+        <input className="field !text-lg font-semibold" value={draft.title} onChange={(e) => set("title", e.target.value)} aria-label="Name of the dish" placeholder="Name of the dish" />
+        <div className="grid grid-cols-2 gap-3">
+          <Select label="Meal" value={draft.meal_type} options={MEAL_TYPES} onChange={(v) => set("meal_type", v as RecipeDraft["meal_type"])} />
+          <Select label="Cuisine" value={draft.cuisine} options={CUISINES} onChange={(v) => set("cuisine", v as RecipeDraft["cuisine"])} />
+          <Num label="Prep, minutes" value={draft.prep_min} onChange={(v) => set("prep_min", v)} />
+          <Num label="Cooking, minutes" value={draft.cook_min} onChange={(v) => set("cook_min", v)} />
+          <Num label="Serves" value={draft.servings} onChange={(v) => set("servings", v)} />
+          <Select label="Effort" value={draft.difficulty} options={DIFFICULTIES} onChange={(v) => set("difficulty", v as RecipeDraft["difficulty"])} />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Select label="Cuisine" value={draft.cuisine} options={CUISINES} onChange={(v) => set("cuisine", v as RecipeDraft["cuisine"])} />
-        <Select label="Meal type" value={draft.meal_type} options={MEAL_TYPES} onChange={(v) => set("meal_type", v as RecipeDraft["meal_type"])} />
-        <Select label="Difficulty" value={draft.difficulty} options={DIFFICULTIES} onChange={(v) => set("difficulty", v as RecipeDraft["difficulty"])} />
-        <Num label="Prep min" value={draft.prep_min} onChange={(v) => set("prep_min", v)} />
-        <Num label="Cook min" value={draft.cook_min} onChange={(v) => set("cook_min", v)} />
-        <Num label="Servings" value={draft.servings} onChange={(v) => set("servings", v)} />
-      </div>
+      <section>
+        <h2 className={sectionHead}>Ingredients</h2>
+        <p className={`mt-0.5 text-sm ${missing ? "text-chilli" : "text-muted"}`}>
+          {missing ? `${missing} ${missing === 1 ? "line has" : "lines have"} no amount, so the shopping list cannot count ${missing === 1 ? "it" : "them"}.` : "Amount first, then the ingredient."}
+        </p>
+        <ul className="mt-3 space-y-2">
+          {draft.ingredients.map((line, i) => (
+            <li key={i} className="flex items-center">
+              <input
+                className={`field ${noAmount[i] ? "!shadow-[inset_0_0_0_2px_var(--color-chilli)]" : ""}`}
+                value={line}
+                aria-label={`Ingredient ${i + 1}`}
+                aria-invalid={noAmount[i]}
+                onChange={(e) => patch("ingredients", i, e.target.value)}
+              />
+              <button type="button" onClick={() => drop("ingredients", i)} className="icon-btn -mr-2 text-faint" aria-label={`Remove ${line || "this line"}`}>
+                <XIcon size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={() => set("ingredients", [...draft.ingredients, ""])} className="btn btn-ghost -ml-3 mt-1">
+          <PlusIcon size={19} /> Ingredient
+        </button>
+      </section>
 
-      <div>
-        <div className={label}>Tags</div>
-        <div className="mt-2 flex flex-wrap gap-2">
+      <section>
+        <h2 className={sectionHead}>Method</h2>
+        <ol className="mt-3 space-y-2">
+          {draft.steps.map((step, i) => (
+            <li key={i} className="flex items-start">
+              <span className="font-display mt-2.5 w-7 shrink-0 text-xl leading-none text-brand">{i + 1}</span>
+              <textarea className="field field-grow" value={step} aria-label={`Step ${i + 1}`} onChange={(e) => patch("steps", i, e.target.value)} />
+              <button type="button" onClick={() => drop("steps", i)} className="icon-btn -mr-2 text-faint" aria-label={`Remove step ${i + 1}`}>
+                <XIcon size={18} />
+              </button>
+            </li>
+          ))}
+        </ol>
+        <button type="button" onClick={() => set("steps", [...draft.steps, ""])} className="btn btn-ghost -ml-3 mt-1">
+          <PlusIcon size={19} /> Step
+        </button>
+      </section>
+
+      <section>
+        <h2 className={sectionHead}>Notes</h2>
+        <textarea className="field field-grow mt-3" value={draft.notes ?? ""} onChange={(e) => set("notes", e.target.value || null)} aria-label="Notes" />
+      </section>
+
+      <section>
+        <h2 className={sectionHead}>Tags</h2>
+        <div className="mt-3 flex flex-wrap gap-2">
           {TAGS.map((t) => {
             const on = draft.tags.includes(t);
             return (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={on}
-                onClick={() => set("tags", on ? draft.tags.filter((x) => x !== t) : [...draft.tags, t].slice(0, 5))}
-                className={`rounded-full border px-3 py-1.5 text-[11px] uppercase tracking-[0.08em] transition-colors ${
-                  on ? "border-[var(--color-terra)] bg-[var(--color-terra)] text-[var(--color-cream)]" : "border-[var(--color-line)] text-[var(--color-muted)]"
-                }`}
-              >
+              <button key={t} type="button" aria-pressed={on} data-on={on} onClick={() => set("tags", on ? draft.tags.filter((x) => x !== t) : [...draft.tags, t].slice(0, 5))} className="chip-toggle !bg-well data-[on=true]:!bg-brand">
                 {t}
               </button>
             );
           })}
         </div>
-      </div>
+      </section>
 
-      <div>
-        <div className="flex items-baseline justify-between">
-          <div className={label}>Ingredients</div>
-          <span className={`text-[10px] ${unparsed ? "text-[var(--color-terra-dark)]" : "text-[var(--color-sage)]"}`}>
-            {unparsed ? `${unparsed} won't scale` : "all lines parse"}
-          </span>
-        </div>
-        <ul className="mt-2 space-y-1.5">
-          {draft.ingredients.map((line, i) => {
-            const v = verdicts[i];
-            const ok = v.scalable || v.to_taste;
-            const verdict = v.scalable ? `${v.qty_min ?? ""}${v.qty_max ? `–${v.qty_max}` : ""} ${v.unit ?? ""} ${v.name}` : v.to_taste ? "to taste" : "⚠ no quantity";
-            return (
-              <li key={i} className="flex items-start gap-2">
-                <input
-                  className={`${input} py-2 ${ok ? "" : "border-[var(--color-terra)]"}`}
-                  value={line}
-                  aria-label={`Ingredient ${i + 1}`}
-                  onChange={(e) => {
-                    const next = draft.ingredients.slice();
-                    next[i] = e.target.value;
-                    set("ingredients", next);
-                  }}
-                />
-                <span className="mt-2 w-28 shrink-0 truncate text-[10px] text-[var(--color-faint)]" title={verdict}>
-                  {verdict}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => set("ingredients", draft.ingredients.filter((_, j) => j !== i))}
-                  className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--color-faint)] hover:text-[var(--color-terra)]"
-                  aria-label="Remove line"
-                >
-                  ×
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <button type="button" onClick={() => set("ingredients", [...draft.ingredients, ""])} className={`${ghost} mt-2`}>
-          + Line
+      <div className="card sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-2 p-2.5 shadow-[var(--shadow-sheet)]">
+        <button type="button" onClick={onBack} className="btn btn-ghost" disabled={busy}>
+          Back
+        </button>
+        <button type="button" onClick={() => onWantToTry(!wantToTry)} aria-pressed={wantToTry} data-on={wantToTry} className="chip-toggle !min-h-11 data-[on=true]:!bg-yolk data-[on=true]:!text-ink">
+          {wantToTry ? <CheckIcon size={18} /> : <PinIcon size={18} />} Pin to try
+        </button>
+        <button type="button" onClick={onCreate} className="btn btn-primary flex-1" disabled={busy || !draft.title.trim() || draft.ingredients.length === 0}>
+          {busy ? "Saving" : "Save dish"}
         </button>
       </div>
-
-      <div>
-        <div className={label}>Method</div>
-        <ol className="mt-2 space-y-1.5">
-          {draft.steps.map((s, i) => (
-            <li key={i} className="flex items-start gap-2">
-              <span className="font-display mt-2 w-6 shrink-0 text-right text-[var(--color-terra)]">{i + 1}</span>
-              <textarea
-                className={`${input} min-h-[3.5rem] py-2`}
-                value={s}
-                aria-label={`Step ${i + 1}`}
-                onChange={(e) => {
-                  const next = draft.steps.slice();
-                  next[i] = e.target.value;
-                  set("steps", next);
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => set("steps", draft.steps.filter((_, j) => j !== i))}
-                className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--color-faint)] hover:text-[var(--color-terra)]"
-                aria-label="Remove step"
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ol>
-        <button type="button" onClick={() => set("steps", [...draft.steps, ""])} className={`${ghost} mt-2`}>
-          + Step
-        </button>
-      </div>
-
-      <div>
-        <div className={label}>Notes</div>
-        <textarea className={`${input} mt-1 min-h-[4rem]`} value={draft.notes ?? ""} onChange={(e) => set("notes", e.target.value || null)} aria-label="Notes" />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-4 border-t border-[var(--color-line)] pt-5">
-        <label className="flex items-center gap-2 text-xs text-[var(--color-muted)]">
-          <input type="checkbox" checked={wantToTry} onChange={(e) => onWantToTry(e.target.checked)} />
-          Want to try
-        </label>
-        <div className="flex items-center gap-1 text-xs text-[var(--color-muted)]">
-          Source
-          {(["Claude", me] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={source === s}
-              onClick={() => onSource(s)}
-              className={`rounded-full px-2.5 py-1 text-[11px] uppercase tracking-[0.08em] ${
-                source === s ? "bg-[var(--color-ink)] text-[var(--color-cream)]" : "border border-[var(--color-line)]"
-              }`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={onBack} className={ghost} disabled={busy}>
-            Back
-          </button>
-          <button type="button" onClick={onCreate} className={primary} disabled={busy || !draft.title.trim() || draft.ingredients.length === 0}>
-            {busy ? "Creating in Notion…" : "Create in Notion"}
-          </button>
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }
 
-function Select({ label: l, value, options, onChange }: { label: string; value: string; options: readonly string[]; onChange: (v: string) => void }) {
+function Select({ label, value, options, onChange }: { label: string; value: string; options: readonly string[]; onChange: (v: string) => void }) {
   return (
-    <div>
-      <div className={label}>{l}</div>
-      <select className={`${input} mt-1`} value={value} onChange={(e) => onChange(e.target.value)} aria-label={l}>
+    <label className="block">
+      <span className="mb-1 block text-sm text-muted">{label}</span>
+      <select className="field h-12" value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
           </option>
         ))}
       </select>
-    </div>
+    </label>
   );
 }
 
-function Num({ label: l, value, onChange }: { label: string; value: number | null; onChange: (v: number | null) => void }) {
+function Num({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number | null) => void }) {
   return (
-    <div>
-      <div className={label}>{l}</div>
+    <label className="block">
+      <span className="mb-1 block text-sm text-muted">{label}</span>
       <input
-        className={`${input} mt-1`}
+        className="field h-12"
         inputMode="numeric"
         value={value ?? ""}
-        aria-label={l}
         onChange={(e) => {
           const n = parseInt(e.target.value, 10);
           onChange(Number.isFinite(n) ? n : null);
         }}
-        placeholder="—"
       />
-    </div>
+    </label>
   );
 }

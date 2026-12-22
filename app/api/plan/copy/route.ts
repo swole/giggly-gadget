@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { addDays, isValidYmd, weekMondayOf } from "@/lib/week";
+import { copyRows } from "@/lib/plan/copy";
 import { roleFromRequest } from "@/lib/role.server";
 import { labelFor } from "@/lib/role";
 import { scheduleGroceryRebuild } from "@/lib/grocery/auto-build";
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
   const supa = supabaseAdmin();
   const { data: src } = await supa
     .from("planned_meals")
-    .select("planned_for, slot, recipe_id, eaters, position, note")
+    .select("planned_for, slot, recipe_id, custom_text, eaters, position, note")
     .gte("planned_for", from)
     .lte("planned_for", addDays(from, 6))
     .is("leftover_of", null);
@@ -50,30 +51,15 @@ export async function POST(req: NextRequest) {
   }
   const { data: existing } = await supa
     .from("planned_meals")
-    .select("planned_for, slot, recipe_id")
+    .select("planned_for, slot, recipe_id, custom_text")
     .gte("planned_for", to)
     .lte("planned_for", addDays(to, 6));
-  const occupied = new Set((existing ?? []).map((m) => `${m.planned_for}|${m.slot}`));
-  const present = new Set((existing ?? []).map((m) => `${m.planned_for}|${m.slot}|${m.recipe_id}`));
-
-  let copied = 0, skipped = 0;
-  for (const m of src ?? []) {
-    const date = addDays(m.planned_for as string, shiftDays);
-    const cell = `${date}|${m.slot}`;
-    if (present.has(`${cell}|${m.recipe_id}`)) { skipped++; continue; }
-    if (mode === "fill_empty" && occupied.has(cell)) { skipped++; continue; }
-    const { error } = await supa.from("planned_meals").insert({
-      planned_for: date,
-      slot: m.slot,
-      recipe_id: m.recipe_id,
-      eaters: m.eaters,
-      position: m.position,
-      note: m.note,
-      added_by: addedBy,
-    });
-    if (error) { skipped++; continue; }
-    occupied.add(cell);
-    copied++;
+  const { rows, skipped } = copyRows(src ?? [], existing ?? [], shiftDays, mode);
+  let copied = 0;
+  if (rows.length > 0) {
+    const { data: ins, error } = await supa.from("planned_meals").insert(rows.map((r) => ({ ...r, added_by: addedBy }))).select("id");
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    copied = ins?.length ?? 0;
   }
   // Office days repeat week to week: carry the lunch locations across too. Best effort (the table arrives with 0007).
   const { data: lunchSrc } = await supa

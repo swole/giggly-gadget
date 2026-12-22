@@ -255,7 +255,7 @@ export function usePlannedMeals(
   );
 
   const patch = useCallback(
-    async (id: number, p: PlannedMealPatch) => {
+    async (id: number, p: PlannedMealPatch): Promise<boolean> => {
       const before = meals.find((m) => m.id === id);
       if (before) upsertLocal({ ...before, ...p } as PlannedMeal);
       const seq = (patchSeq.current[id] = (patchSeq.current[id] ?? 0) + 1);
@@ -267,13 +267,15 @@ export function usePlannedMeals(
         });
         if (!res.ok) {
           if (before) upsertLocal(before);
-          return;
+          return false;
         }
         const j = (await res.json()) as { meal: PlannedMeal };
         // Rapid taps: only the latest response for this row may land (an older one would flicker the eaters back).
         if (patchSeq.current[id] === seq) upsertLocal(j.meal);
+        return true;
       } catch {
         if (before) upsertLocal(before);
+        return false;
       }
     },
     [meals, upsertLocal],

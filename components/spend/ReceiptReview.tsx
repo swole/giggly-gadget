@@ -6,12 +6,14 @@
 
 import { useMemo, useState } from "react";
 import { formatAmount, formatSgd, parseSgd } from "@/lib/money";
-import { formatDayLong, isValidYmd, todayInTz } from "@/lib/week";
+import { isValidYmd, todayInTz } from "@/lib/week";
 import { matchReceiptLines } from "@/lib/spend/match";
 import { linesDisagree } from "@/lib/spend/summary";
 import { sumCents } from "@/lib/money";
 import type { NewExpense, ReceiptRead, SpendShop } from "@/lib/spend/types";
 import type { GroceryRow } from "@/components/GroceryList";
+import { CheckIcon } from "@/components/icons";
+import { Sheet } from "@/components/ui/Sheet";
 
 export function ReceiptReview({
   receipt,
@@ -19,7 +21,9 @@ export function ReceiptReview({
   week,
   shop,
   busy,
+  error,
   onBack,
+  onClose,
   onSave,
 }: {
   receipt: ReceiptRead;
@@ -27,7 +31,9 @@ export function ReceiptReview({
   week: string;
   shop: SpendShop;
   busy: boolean;
+  error: string | null;
   onBack: () => void;
+  onClose: () => void;
   onSave: (payload: NewExpense) => void | Promise<void>;
 }) {
   const [merchant, setMerchant] = useState(receipt.merchant ?? "");
@@ -40,132 +46,109 @@ export function ReceiptReview({
   const sum = sumCents(receipt.lines.map((l) => l.amount_cents));
   const nameOf = (id: number | null) => (id === null ? null : candidates.find((r) => r.id === id)?.name ?? null);
 
+  function submit() {
+    if (!total) return;
+    void onSave({
+      week_of: week,
+      shop,
+      merchant: merchant.trim() || null,
+      total_cents: total,
+      paid_with: "card",
+      spent_on: spentOn,
+      receipt_read: true,
+      items: receipt.lines.map((l, i) => ({
+        name: nameOf(links[i]) ?? l.name,
+        raw: l.raw,
+        qty: l.qty,
+        amount_cents: l.amount_cents,
+        grocery_list_id: links[i],
+        kind: l.kind,
+      })),
+    });
+  }
+
   return (
-    <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[11px] uppercase tracking-[0.2em] text-[var(--color-muted)]">{formatDayLong(spentOn)}</div>
-          <h2 id="spend-title" className="font-display-italic mt-1 text-2xl text-[var(--color-ink)]">
-            Check the receipt
-          </h2>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            onClick={() =>
-              total &&
-              onSave({
-                week_of: week,
-                shop,
-                merchant: merchant.trim() || null,
-                total_cents: total,
-                paid_with: "card",
-                spent_on: spentOn,
-                receipt_read: true,
-                items: receipt.lines.map((l, i) => ({
-                  name: nameOf(links[i]) ?? l.name,
-                  raw: l.raw,
-                  qty: l.qty,
-                  amount_cents: l.amount_cents,
-                  grocery_list_id: links[i],
-                  kind: l.kind,
-                })),
-              })
-            }
-            disabled={busy || !total}
-            className="btn-primary px-4 text-[12px] uppercase tracking-[0.06em]"
-          >
-            {busy ? "Saving…" : "Save"}
-          </button>
-          <button onClick={onBack} className="btn-quiet px-3 py-1 text-[12px] uppercase tracking-[0.06em]">
+    <Sheet
+      title="Check the receipt"
+      onClose={onClose}
+      footer={
+        <div className="flex gap-3">
+          <button onClick={onBack} className="btn btn-quiet">
             Back
           </button>
+          <button onClick={submit} disabled={busy || !total} className="btn btn-primary flex-1">
+            {busy ? "Saving" : total ? `Save ${formatSgd(total)}` : "Save"}
+          </button>
         </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      }
+    >
+      <label className="flex items-baseline gap-2 rounded-2xl bg-page px-4 py-3">
+        <span className="text-xl font-semibold text-muted">S$</span>
         <input
-          value={merchant}
-          onChange={(e) => setMerchant(e.target.value)}
-          aria-label="Shop name"
-          placeholder="Shop name"
-          className="min-w-0 flex-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-1.5 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-faint)] focus:border-[var(--color-terra)] focus:outline-none"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
+          inputMode="decimal"
+          aria-label="Total paid"
+          placeholder="0.00"
+          className="w-full min-w-0 bg-transparent text-4xl font-semibold tabular-nums text-ink outline-none placeholder:text-line"
         />
-        <input
-          type="date"
-          value={spentOn}
-          onChange={(e) => setSpentOn(e.target.value)}
-          aria-label="Date on the receipt"
-          className="rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-2 py-1.5 text-[12px] text-[var(--color-ink)]"
-        />
-      </div>
-
-      <div className="mt-5">
-        <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--color-muted)]">Total paid</div>
-        <div className="flex items-baseline gap-2">
-          <span className="font-display text-2xl text-[var(--color-faint)]">S$</span>
-          <input
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
-            inputMode="decimal"
-            aria-label="Total paid"
-            placeholder="0.00"
-            className="font-display w-full min-w-0 border-b border-[var(--color-line)] bg-transparent pb-1 text-4xl tabular-nums text-[var(--color-ink)] focus:border-[var(--color-terra)] focus:outline-none"
-          />
-        </div>
+      </label>
+      <div className="mt-3 flex gap-2">
+        <input value={merchant} onChange={(e) => setMerchant(e.target.value)} aria-label="Shop name" placeholder="Shop name" className="field min-w-0 flex-1" />
+        <input type="date" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} aria-label="Date on the receipt" className="field !w-auto" />
       </div>
 
       {receipt.warnings.map((w) => (
-        <p key={w} className="mt-3 rounded-xl bg-[var(--color-mustard)]/15 px-3 py-2 text-xs text-[var(--color-ink)]">
+        <p key={w} className="mt-3 rounded-2xl bg-yolk-tint px-4 py-2.5 text-[15px] text-ink">
           {w}
         </p>
       ))}
 
-      <ul className="mt-4 divide-y divide-[var(--color-line)]/60">
+      <ul className="mt-3 divide-y divide-line-soft">
         {receipt.lines.map((l, i) => {
           const linked = nameOf(links[i]);
           return (
-            <li key={`${l.raw}-${i}`} className="flex items-start gap-3 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm text-[var(--color-ink)]">
-                  {l.kind === "discount" ? "Discount" : l.kind === "fee" ? l.name : linked ? `✓ ${linked}` : l.name}
-                  {l.kind === "item" && !linked && (
-                    <span className="ml-2 text-[11px] uppercase tracking-[0.08em] text-[var(--color-faint)]">not on the list</span>
-                  )}
+            <li key={`${l.raw}-${i}`} className="py-2.5">
+              <div className="flex items-start gap-3">
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-base font-medium leading-tight text-ink">
+                    {linked && <CheckIcon size={17} className="shrink-0 text-leaf" />}
+                    <span className="first-letter:uppercase">{l.kind === "discount" ? "Discount" : (linked ?? l.name)}</span>
+                  </span>
+                  <span className="block text-[13px] text-muted">{l.raw}</span>
                 </span>
-                <span className="block text-[11px] text-[var(--color-faint)]">{l.raw}</span>
-                {l.kind === "item" && (
-                  <select
-                    value={links[i] ?? ""}
-                    onChange={(e) => {
-                      const v = e.target.value === "" ? null : Number(e.target.value);
-                      setLinks((prev) => prev.map((x, j) => (j === i ? v : x)));
-                    }}
-                    aria-label={`What ${l.raw} is on the list`}
-                    className="mt-1 max-w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-card)] px-2 py-1 text-[11px] text-[var(--color-muted)]"
-                  >
-                    <option value="">not on the list</option>
-                    {candidates.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </span>
-              <span className={`shrink-0 pt-0.5 text-sm tabular-nums ${l.amount_cents < 0 ? "text-[var(--color-sage)]" : "text-[var(--color-ink)]"}`}>
-                {formatAmount(l.amount_cents)}
-              </span>
+                <span className={`shrink-0 text-[15px] font-semibold tabular-nums ${l.amount_cents < 0 ? "text-leaf" : "text-ink"}`}>{formatAmount(l.amount_cents)}</span>
+              </div>
+              {l.kind === "item" && (
+                <select
+                  value={links[i] ?? ""}
+                  onChange={(e) => {
+                    const v = e.target.value === "" ? null : Number(e.target.value);
+                    setLinks((prev) => prev.map((x, j) => (j === i ? v : x)));
+                  }}
+                  aria-label={`What ${l.raw} is on the list`}
+                  className="mt-1.5 min-h-10 max-w-full rounded-xl bg-page px-3 text-sm text-body"
+                >
+                  <option value="">Not on the list</option>
+                  {candidates.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </li>
           );
         })}
       </ul>
 
       {receipt.lines.length > 0 && (
-        <p className={`mt-3 text-xs ${total !== null && linesDisagree(sum, total) ? "text-[var(--color-mustard)]" : "text-[var(--color-faint)]"}`}>
-          Lines add up to {formatSgd(sum)}
-          {total !== null && (linesDisagree(sum, total) ? `. The total says ${formatSgd(total)}.` : " ✓")}
+        <p className={`mt-2 text-sm ${total !== null && linesDisagree(sum, total) ? "font-medium text-yolk-deep" : "text-muted"}`}>
+          The lines add up to {formatSgd(sum)}
+          {total !== null && linesDisagree(sum, total) ? `, but the total says ${formatSgd(total)}.` : "."}
         </p>
       )}
-    </>
+      {error && <p className="mt-3 text-[15px] text-chilli">{error}</p>}
+    </Sheet>
   );
 }

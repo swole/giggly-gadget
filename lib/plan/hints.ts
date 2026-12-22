@@ -2,24 +2,40 @@
 //   prepHints()  — "do this the night before" sentences for the kitchen's Tomorrow card
 //   proteinSplit() — the "Protein 42 g / 28 g" note the heart-healthy recipes carry
 
-const HINT_RE =
-  /[^.!\n]*\b(marinat\w*|overnight|soak\w*|brine[sd]?|brining|thaw\w*|defrost\w*|the night before|(?:chill|rest|sit|refrigerate)\w* (?:in the fridge )?for at least \d+\s*(?:hours?|hrs?|h)\b|rest(?:s|ed|ing)? in the fridge|chill(?:ed|s)? in the fridge|fold (?:and )?freeze|freeze on a tray|day before|do this on (?:sunday|the weekend)|on sunday|make(?: it| this)? ahead|ahead of time|batch(?:ed)? (?:on|the)\b)[^.!\n]*[.!]?/gi;
+const SENTENCE_RE = /[^.!\n]+(?:\.(?=\d)[^.!\n]+)*[.!]?/g;
+const ACTION_RE = /\b(marinat\w*|soak\w*|brin(?:e|es|ed|ing)|refrigerat\w*|fridge|chill\w*|proof\w*|rest|thaw\w*|defrost\w*|shape|make|roast|cook)\b/i;
+const WAIT_RE = /\b(marinat\w*|soak\w*|brin(?:e|es|ed|ing)|refrigerat\w*|fridge|chill\w*|proof\w*)\b/i;
+const NIGHT_RE = /\b(overnight|(?:the )?(?:night|day) before|on sunday|on the weekend)\b/i;
+/** Praise for leftovers, e.g. "the soup gets better overnight": nothing to do tonight. */
+const PRAISE_RE = /\b(?:gets?|tastes?|is|are) (?:even )?(?:better|great)\b/i;
 
-/** Sentences that describe prep to do ahead of time, trimmed to ~110 chars, deduplicated, max 3. */
+/** The longest wait a sentence asks for, in hours ("at least 4 hours", "8-12 hours"). */
+function longestWait(s: string): number {
+  return Math.max(0, ...[...s.matchAll(/(\d+(?:\.\d+)?)\+?\s*(?:[-\u2013]\s*(\d+(?:\.\d+)?)\s*)?(?:hours?|hrs?)\b/gi)].map((m) => Number(m[2] ?? m[1])));
+}
+
+/**
+ * Sentences that have to happen the night before: anything "overnight", a fridge, soak or
+ * marinade of four hours or more, or something to thaw. A 20-minute soak belongs to the cook
+ * itself, so it stays in the method. Up to 3, plain text.
+ */
 export function prepHints(instructionsMd: string | null | undefined, ingredientRaws: string[] = []): string[] {
-  // Ingredient lines only count when they are shoppable (start with a quantity): "4 dried shiitake, soaked overnight"
-  // yes; "shiitake water, from soaking the mushrooms" no — a derived liquid is not a job for tonight.
+  // Ingredient lines only count when they are shoppable (start with a quantity).
   const raws = ingredientRaws.map((r) => r.replace(/^\s*(?:[-•*]\s*)/, "")).filter((r) => /^[\d½¼¾⅓⅔]/.test(r));
-  const text = [instructionsMd ?? "", ...raws].join("\n");
+  const method = (instructionsMd ?? "").split("\n").filter((l) => !/^\s*>/.test(l) && !/https?:/.test(l));
   const out: string[] = [];
-  const seen = new Set<string>();
-  for (const m of text.matchAll(HINT_RE)) {
-    let s = m[0].replace(/^\s*(?:\d+\.\s*|[-•*]\s*)/, "").replace(/\s+/g, " ").trim();
-    if (!s) continue;
-    if (s.length > 110) s = s.slice(0, 107).trimEnd() + "…";
-    const key = s.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+  for (const m of [...method, ...raws].join("\n").matchAll(SENTENCE_RE)) {
+    let s = m[0]
+      .replace(/^[\s#]*(?:\d+\.\s+|[-•*]\s+)?/, "")
+      .replace(/\*\*|__/g, "")
+      .replace(/\s+[\u2014\u2013]\s+/g, ", ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!ACTION_RE.test(s) || PRAISE_RE.test(s.replace(/\([^)]*\)/g, ""))) continue;
+    const frozen = /^(?:thaw|defrost)\b/i.test(s) || /\bfrozen\b.*\b(?:thaw|defrost)ed\b/i.test(s);
+    if (!NIGHT_RE.test(s) && !(WAIT_RE.test(s) && longestWait(s) >= 4) && !frozen) continue;
+    if (s.length > 160) s = s.slice(0, 157).replace(/\s+\S*$/, "") + "…";
+    if (out.some((x) => x.toLowerCase() === s.toLowerCase())) continue;
     out.push(s);
     if (out.length >= 3) break;
   }

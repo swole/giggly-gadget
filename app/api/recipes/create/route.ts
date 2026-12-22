@@ -1,3 +1,4 @@
+import { expiringImage } from "@/lib/images";
 import { NextRequest, NextResponse } from "next/server";
 import { notionClient, NOTION_RECIPES_DATA_SOURCE_ID } from "@/lib/notion";
 import { RecipeDraftSchema } from "@/lib/recipe-draft";
@@ -5,6 +6,7 @@ import { RECIPE_SOURCES, chunk, draftToBlocks, draftToProperties, type RecipeSou
 import { syncRecipePage } from "@/lib/notion-sync";
 import { roleFromRequest } from "@/lib/role.server";
 import { isPlanner } from "@/lib/role";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -34,7 +36,7 @@ export async function POST(req: NextRequest) {
   const draft = parsed.data;
   const source: RecipeSource = RECIPE_SOURCES.includes(body.source as RecipeSource) ? (body.source as RecipeSource) : "Claude";
   const wantToTry = body.want_to_try !== false;
-  const coverUrl = typeof body.cover_url === "string" && /^https:\/\/[^\s]+$/.test(body.cover_url) ? body.cover_url : null;
+  const coverUrl = typeof body.cover_url === "string" && /^https:\/\/[^\s]+$/.test(body.cover_url) && !expiringImage(body.cover_url) ? body.cover_url : null;
 
   if (!NOTION_RECIPES_DATA_SOURCE_ID) {
     return NextResponse.json({ error: "NOTION_RECIPES_DATA_SOURCE_ID is not set" }, { status: 503 });
@@ -63,5 +65,6 @@ export async function POST(req: NextRequest) {
   }
 
   const sync = await syncRecipePage(pageId);
+  bustRecipes();
   return NextResponse.json({ id: pageId, title: draft.title, synced: sync.ok, sync_error: sync.error ?? null });
 }

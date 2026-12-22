@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { todayInTz } from "@/lib/week";
 import { roleFromRequest } from "@/lib/role.server";
 import { labelFor } from "@/lib/role";
+import { bustPlan, bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 
@@ -66,6 +67,8 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
     const lastMade = prev?.cooked_at ? todayInTz(undefined, new Date(prev.cooked_at as string)) : null;
     await supa.from("recipes").update({ last_made: lastMade }).eq("id", body.recipe_id);
+    bustPlan();
+    bustRecipes();
     return NextResponse.json({ ok: true, undone: true, last_made: lastMade });
   }
 
@@ -102,5 +105,7 @@ export async function POST(req: NextRequest) {
   }
   await Promise.allSettled(tasks);
 
+  bustPlan();
+  bustRecipes();
   return NextResponse.json({ ok: true, log: data, last_made: today });
 }

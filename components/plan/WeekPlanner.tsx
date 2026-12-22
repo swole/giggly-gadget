@@ -1,19 +1,17 @@
 "use client";
 
-// The week grid. Mobile: days stacked, each with its slot rows. Desktop (sm+): the
-// same thing reads fine stacked, so no separate column layout — the planner is
-// used from a phone. Sunday is collapsed as the helper's rest day; snack rows are
-// collapsed unless they have meals or the planner toggles them on.
+// The week, for the two people who plan it (Shallaine has her own page, /week).
+// Days are stacked, each with its mealtimes. Sunday is folded away as the rest day, days
+// already gone fold up too, and the snack row only shows when it is used.
 //
-// Drag and drop (@dnd-kit/core): every meal chip is draggable, every mealtime row is a
-// drop target. A mouse drags after 6 px; a finger presses and holds for 250 ms first, so
-// a swipe across the week still scrolls it. lib/plan/move.ts decides whether a drop is
-// allowed; the lifted chip says where it would land before you let go.
+// Drag and drop (@dnd-kit/core): every meal is draggable, every mealtime row is a drop
+// target. A mouse drags after 6 px; a finger presses and holds for 250 ms first, so a
+// swipe across the week still scrolls it. lib/plan/move.ts decides whether a drop is
+// allowed; the lifted meal says where it would land before you let go.
 
-import { thumb } from "@/lib/images";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -29,36 +27,32 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import type { LunchLocation, LunchLocationRow, LunchPerson, NewPlannedMeal, PlannedMeal, PlannerRecipe, Slot, TripInput, TripRow } from "@/lib/plan/types";
-import { LUNCH_PEOPLE, mealTitle, SLOT_LABEL } from "@/lib/plan/types";
-import { LUNCH_PERSON_LABEL, LUNCH_PERSON_SHORT, lunchLocationOf, toggleLunchLocation } from "@/lib/plan/lunch";
-import {
-  dayChipText,
-  eatersChip,
-  eatersSentence,
-  leftoverSources,
-  mealLabel,
-  mealTravel,
-  travelOnDay,
-  travellersAt,
-  tripSummary,
-  type DayTravel,
-  type MealTravel,
-} from "@/lib/plan/travel";
+import type { LunchLocationRow, NewPlannedMeal, PlannedMeal, Slot, TripInput, TripRow } from "@/lib/plan/types";
+import { mealTitle, SLOT_LABEL } from "@/lib/plan/types";
+import { lunchAway, packNote } from "@/lib/plan/lunch";
+import { dayChipText, leftoverSources, mealLabel, mealTravel, travelOnDay, travellersAt, tripSummary, type MealTravel } from "@/lib/plan/travel";
 import { usePlannedMeals } from "@/lib/plan/usePlannedMeals";
-import { EATERS_SHORT, nextEaters } from "@/lib/portions";
-import { addDays, formatDayLabel, formatWeekRange, isoDow, weekDates } from "@/lib/week";
-import { isPlanner, type Role } from "@/lib/role";
+import { EATERS_LABEL } from "@/lib/portions";
+import { addDays, DAY_SHORT, formatDayLabel, formatWeekRange, isoDow, weekDates, weekMondayOf } from "@/lib/week";
+import { ROLE_LABEL, type Role } from "@/lib/role";
+import type { LibraryRecipe } from "@/lib/library/types";
 import { useRole } from "@/components/role/RoleProvider";
-import { SuitcaseIcon } from "@/components/icons";
+import { ChevronLeftIcon, ChevronRightIcon, DotsIcon, EyeIcon, NoteIcon, PlusIcon, ShareIcon, SuitcaseIcon } from "@/components/icons";
+import { applyFacts, useFacts } from "@/components/library/facts";
+import { CookNote } from "@/components/kitchen/CookNote";
+import { PageHead } from "@/components/ui/PageHead";
+import { Plate } from "@/components/ui/Plate";
+import { Toast, useToast, type ToastAction } from "@/components/ui/Toast";
+import { useStale } from "@/components/ui/useStale";
+import { EmptyState } from "@/components/ui/Yolk";
 import { RecipePickerSheet } from "./RecipePickerSheet";
-import { WeekActionsMenu } from "./WeekActionsMenu";
+import { MealSheet } from "./MealSheet";
+import { WeekSheet } from "./WeekSheet";
 import { RandomizeSheet, loadSavedTheme, type RollScope } from "./RandomizeSheet";
-import { ShareWeekButton } from "./ShareWeekButton";
 import { TripSheet } from "./TripSheet";
+import { shareWeek } from "./share-week";
 import { Die } from "./Die";
-import type { RollFilters } from "@/lib/plan/randomize";
-import { weekConstraintStatus, type ProteinClass } from "@/lib/plan/constraints";
+import { weekConstraintStatus, type ConstraintStatus, type ProteinClass } from "@/lib/plan/constraints";
 import { checkMove, nextPosition, type MoveCheck, type MoveTarget } from "@/lib/plan/move";
 
 const VISIBLE_SLOTS: Slot[] = ["breakfast", "lunch", "dinner"];
@@ -83,202 +77,123 @@ function useIsClient() {
   return useSyncExternalStore(subscribeNothing, () => true, () => false);
 }
 
-function themeSummary(f: RollFilters): string | null {
-  const parts = [
-    f.source ? (f.source === "Lydia" ? "Lydia’s picks" : `by ${f.source}`) : null,
-    f.healthy ? "healthy" : null,
-    f.cuisines?.length ? f.cuisines.join("/") : null,
-    f.quick ? "≤30 min" : null,
-    f.wantToTry ? "want-to-try" : null,
-    f.favourites ? "★4+" : null,
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
-}
-
-type RollToast = {
-  text: string;
-  theme: string | null;
-  /** The die marks a roll; a move or a refused drop speaks in words alone. */
-  die?: boolean;
-  again?: () => void;
-  undo?: () => void;
-  undoLabel?: string;
-};
-
 /** A new trip starts on the first day of the viewed week that has not passed, for the person holding the phone. */
 function newTripDefaults(role: Role | null, weekOf: string, today: string): TripInput {
   const start = today > weekOf && today <= addDays(weekOf, 6) ? today : weekOf;
   return { person: role === "lydia" ? "lydia" : "johnny", from_date: start, from_slot: "breakfast", to_date: addDays(start, 3), to_slot: "dinner" };
 }
 
+const asNew = (m: PlannedMeal): NewPlannedMeal => ({
+  planned_for: m.planned_for,
+  slot: m.slot,
+  recipe_id: m.recipe_id,
+  custom_text: m.custom_text,
+  eaters: m.eaters,
+  note: m.note,
+  leftover_of: m.leftover_of,
+});
+
+/** The recipe page scales to how much gets cooked (a leftover source keeps its usual amount). */
+const hrefFor = (m: PlannedMeal, t: MealTravel) => (m.recipe_id === null ? null : `/recipes/${m.recipe_id}?eaters=${t.cook ?? m.eaters}&pm=${m.id}`);
+
 export function WeekPlanner({
   weekOf,
   today,
   initialMeals,
-  initialLunch = [],
-  lunchReady = true,
-  initialTrips = [],
-  tripsReady = false,
-  recipes,
+  initialLunch,
+  lunchReady,
+  initialTrips,
+  tripsReady,
+  recipes: fromServer,
   classByRecipe,
   proteinByRecipe,
-  autoForward = false,
+  fetchedAt,
 }: {
   weekOf: string;
   today: string;
   initialMeals: PlannedMeal[];
-  initialLunch?: LunchLocationRow[];
-  /** False until migration 0007 exists in this database: the lunch pills stay hidden rather than failing on tap. */
-  lunchReady?: boolean;
-  initialTrips?: TripRow[];
-  /** False until migration 0009 exists: the Travelling button stays hidden. */
-  tripsReady?: boolean;
-  recipes: PlannerRecipe[];
+  initialLunch: LunchLocationRow[];
+  /** False until migration 0007 exists in this database: lunch places stay hidden. */
+  lunchReady: boolean;
+  initialTrips: TripRow[];
+  /** False until migration 0009 exists: travelling stays hidden. */
+  tripsReady: boolean;
+  recipes: LibraryRecipe[];
   classByRecipe: Record<string, ProteinClass[]>;
   proteinByRecipe: Record<string, { j: number; l: number }>;
-  autoForward?: boolean;
+  fetchedAt: number;
 }) {
   const role = useRole();
-  const canEdit = isPlanner(role);
-  const { meals, lunch, trips, status, add, remove, patch, move, setLunch, saveTrip, deleteTrip, refetch } = usePlannedMeals(
-    weekOf,
-    initialMeals,
-    undefined,
-    initialLunch,
-    initialTrips,
-  );
-  const constraints = useMemo(() => weekConstraintStatus(meals, classByRecipe), [meals, classByRecipe]);
+  const facts = useFacts();
+  const recipes = useMemo(() => applyFacts(fromServer, facts), [fromServer, facts]);
+  const { meals, lunch, trips, status, add, remove, patch, move, setLunch, saveTrip, deleteTrip, refetch } = usePlannedMeals(weekOf, initialMeals, undefined, initialLunch, initialTrips);
+  useStale(fetchedAt, () => void refetch());
+  const rails = useMemo(() => weekConstraintStatus(meals, classByRecipe), [meals, classByRecipe]);
   const withLeftovers = useMemo(() => leftoverSources(meals), [meals]);
   const [tripSheet, setTripSheet] = useState<{ trip: TripRow | null } | null>(null);
   const [picker, setPicker] = useState<{ day: string; slot: Slot } | null>(null);
+  const [openMeal, setOpenMeal] = useState<number | null>(null);
+  const [weekSheet, setWeekSheet] = useState(false);
+  const [rollSheet, setRollSheet] = useState<RollScope | null>(null);
   const [showSnacks, setShowSnacks] = useState(false);
   const [showSunday, setShowSunday] = useState(false);
-  const [noteFor, setNoteFor] = useState<PlannedMeal | null>(null);
-  const [undo, setUndo] = useState<{ meal: PlannedMeal; title: string } | null>(null);
-  const [rollSheet, setRollSheet] = useState<RollScope | null>(null);
-  const [rollToast, setRollToast] = useState<RollToast | null>(null);
-  const [rollBusy, setRollBusy] = useState(false);
+  const [showPast, setShowPast] = useState(false);
   const [justRolled, setJustRolled] = useState<Set<number>>(new Set());
-  // First-run teach-in-place for the two invisible gestures (replaces the old
-  // footer caption nobody scrolled to). Gone forever after "Got it" or a first use.
-  // v2 (2026-09-27) added drag and drop, so the tip comes back once for everyone.
-  const [showGestureTip, setShowGestureTip] = useState(false);
-  useEffect(() => {
-    // One-shot read of a persisted dismissal flag — external-system sync on mount.
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (!localStorage.getItem("gg-gesture-tip-v2")) setShowGestureTip(true);
-    } catch {}
-  }, []);
-  function dismissGestureTip() {
-    setShowGestureTip(false);
-    try { localStorage.setItem("gg-gesture-tip-v2", "1"); } catch {}
-  }
+  const { toast, show } = useToast();
 
-  const byId = useMemo(() => {
-    const m: Record<string, PlannerRecipe> = {};
-    for (const r of recipes) m[r.id] = r;
-    return m;
-  }, [recipes]);
-
-  function showRollToast(t: RollToast | null) {
-    setUndo(null);
-    setRollToast(t);
-    if (t) setTimeout(() => setRollToast((cur) => (cur === t ? null : cur)), 9000);
-  }
-
-  /** One POST to the randomizer; used by the slot dice and "pick another". */
-  async function rollRequest(body: Record<string, unknown>): Promise<{ added: PlannedMeal[]; added_ids: number[]; error?: string } | null> {
-    setRollBusy(true);
-    try {
-      const res = await fetch("/api/plan/randomize", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ week_of: weekOf, filters: loadSavedTheme(), ...body }),
-      });
-      const j = (await res.json().catch(() => ({}))) as { added?: PlannedMeal[]; added_ids?: number[]; error?: string };
-      if (!res.ok) return { added: [], added_ids: [], error: j.error ?? `Failed (${res.status})` };
-      return { added: j.added ?? [], added_ids: j.added_ids ?? [] };
-    } catch {
-      return null;
-    } finally {
-      setRollBusy(false);
-    }
-  }
+  const byId = useMemo(() => Object.fromEntries(recipes.map((r) => [r.id, r])) as Record<string, LibraryRecipe>, [recipes]);
+  const travelOf = (m: PlannedMeal) => mealTravel(m, trips, withLeftovers.has(m.id));
+  const say = (text: string, ...actions: ToastAction[]) => show({ text, actions });
 
   function flash(ids: number[]) {
     setJustRolled(new Set(ids));
     setTimeout(() => setJustRolled(new Set()), 1200);
   }
 
-  /** Re-roll exactly the given rows (used by toast "Again"). */
-  async function rerollIds(ids: number[], theme: string | null) {
-    const j = await rollRequest({ replace_ids: ids });
-    if (!j || j.error || j.added.length === 0) {
-      return showRollToast({ text: j?.error ?? "Nothing else matches — change the theme?", theme });
+  /** Swap one meal for another idea in the same slot, under the last theme used. */
+  async function swap(m: PlannedMeal, original: NewPlannedMeal) {
+    let j: { added?: PlannedMeal[]; error?: string };
+    try {
+      const res = await fetch("/api/plan/randomize", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ week_of: weekOf, filters: loadSavedTheme(), replace_ids: [m.id] }),
+      });
+      j = (await res.json().catch(() => ({}))) as typeof j;
+      if (!res.ok) return say(j.error ?? "Could not swap it. Try again.");
+    } catch {
+      return say("No connection. Try again.");
+    }
+    const added = j.added?.[0];
+    if (!added) {
+      await add(original); // the roll took it off but found nothing: put it straight back
+      void refetch();
+      return say("Nothing else fits the last theme, so it stays.");
     }
     void refetch();
-    flash(j.added_ids);
-    const added = j.added[0];
-    showRollToast({
-      text: `Rolled ${mealTitle(added, byId)}`,
-      theme,
-      again: () => void rerollIds(j.added_ids, theme),
-      undo: () => void remove(added.id),
-      undoLabel: "Undo",
-    });
-  }
-
-  /** ⋯ menu on a meal: swap it for another idea in the same slot. */
-  async function pickAnother(m: PlannedMeal) {
-    if (m.recipe_id === null) return; // one-off items have no themed pool to swap from
-    const original: NewPlannedMeal = {
-      planned_for: m.planned_for,
-      slot: m.slot,
-      recipe_id: m.recipe_id,
-      eaters: m.eaters,
-      note: m.note,
-      leftover_of: m.leftover_of,
-    };
-    const theme = themeSummary(loadSavedTheme());
-    const j = await rollRequest({ replace_ids: [m.id] });
-    if (!j) return showRollToast({ text: "No connection — try again.", theme: null });
-    if (j.error) return showRollToast({ text: j.error, theme: null });
-    if (j.added.length === 0) {
-      await add(original); // the roll deleted it but found nothing: put it straight back
-      return showRollToast({ text: "Nothing else matches the theme — kept it", theme });
-    }
-    void refetch();
-    flash(j.added_ids);
-    const added = j.added[0];
-    showRollToast({
-      text: `Swapped for ${mealTitle(added, byId)}`,
-      theme,
-      again: () => void rerollIds(j.added_ids, theme),
-      undo: () => {
-        void (async () => {
-          await remove(added.id);
-          await add(original);
-        })();
-      },
-      undoLabel: "Put back",
-    });
+    flash([added.id]);
+    say(
+      `Swapped for ${mealTitle(added, byId)}`,
+      { label: "Again", run: () => void swap(added, original) },
+      { label: "Put back", run: () => void remove(added.id).then(() => add(original)) },
+    );
   }
 
   async function removeWithUndo(m: PlannedMeal) {
-    const title = mealTitle(m, byId);
-    const ok = await remove(m.id);
-    if (ok) {
-      setRollToast(null);
-      setUndo({ meal: m, title });
-      setTimeout(() => setUndo((u) => (u && u.meal.id === m.id ? null : u)), 7000);
-    }
+    if (await remove(m.id)) say(`${mealTitle(m, byId)} is off the plan`, { label: "Undo", run: () => void add(asNew(m)) });
+    else say("Could not remove it. Try again.");
   }
-  async function undoRemove() {
-    if (!undo) return;
-    const m = undo.meal;
-    setUndo(null);
-    await add({ planned_for: m.planned_for, slot: m.slot, recipe_id: m.recipe_id, custom_text: m.custom_text, eaters: m.eaters, note: m.note, leftover_of: m.leftover_of });
+
+  async function saveNote(m: PlannedMeal, note: string | null) {
+    const before = m.note;
+    if (!(await patch(m.id, { note }))) return say("The note did not save. Try again.");
+    say(note ? `Saved. ${ROLE_LABEL.helper} can read it now.` : "Note removed", { label: "Undo", run: () => void patch(m.id, { note: before }) });
+  }
+
+  async function share() {
+    const r = await shareWeek(weekOf, meals, byId, lunch, trips);
+    if (r === "copied") say(`Copied. Paste it to ${ROLE_LABEL.helper}.`);
+    if (r === "failed") say("Could not copy it from this browser.");
   }
 
   // ---- drag and drop ----
@@ -328,23 +243,17 @@ export function WeekPlanner({
     if (!m || !to) return;
     const check = checkMove(m, to, meals);
     if (check.ok && check.same) return;
-    if (!check.ok) return showRollToast({ text: check.message, theme: null, die: false });
+    if (!check.ok) return say(check.message);
     const from = { planned_for: m.planned_for, slot: m.slot, position: m.position };
     flash([m.id]);
     const res = await move(m.id, { ...to, position: nextPosition(meals, m.id, to) });
-    if (!res.ok) return showRollToast({ text: res.error, theme: null, die: false });
-    showRollToast({
-      text: `Moved to ${mealLabel(to.planned_for, to.slot)}`,
-      theme: null,
-      die: false,
-      undo: () => {
-        void (async () => {
-          flash([m.id]);
-          const back = await move(m.id, from);
-          if (!back.ok) showRollToast({ text: back.error, theme: null, die: false });
-        })();
+    if (!res.ok) return say(res.error);
+    say(`Moved to ${mealLabel(to.planned_for, to.slot)}`, {
+      label: "Undo",
+      run: () => {
+        flash([m.id]);
+        void move(m.id, from).then((back) => !back.ok && say(back.error));
       },
-      undoLabel: "Undo",
     });
   }
 
@@ -373,325 +282,165 @@ export function WeekPlanner({
     },
   };
 
-
+  const thisMonday = weekMondayOf(today);
+  const isCurrent = weekOf === thisMonday;
   const days = weekDates(weekOf);
+  const past = isCurrent && !showPast ? days.slice(0, 6).filter((d) => d < today) : [];
   const hasSnacks = meals.some((m) => m.slot === "snack");
   const slots: Slot[] = showSnacks || hasSnacks ? [...VISIBLE_SLOTS, "snack"] : VISIBLE_SLOTS;
-  const sundayMeals = meals.filter((m) => isoDow(m.planned_for) === 6);
-  const prev = addDays(weekOf, -7);
-  const next = addDays(weekOf, 7);
-  const isCurrent = today >= weekOf && today <= addDays(weekOf, 6);
+  const sundayOpen = showSunday || days[6] === today || meals.some((m) => m.planned_for === days[6]);
+  const title = isCurrent ? "This week" : weekOf === addDays(thisMonday, 7) ? "Next week" : weekOf === addDays(thisMonday, -7) ? "Last week" : "The week";
+  const mealCount = new Set(meals.map((m) => `${m.planned_for}|${m.slot}`)).size;
+  const opened = openMeal === null ? null : (meals.find((m) => m.id === openMeal) ?? null);
+
+  const dayCard = (d: string) => (
+    <DayCard
+      key={d}
+      day={d}
+      isToday={d === today}
+      slots={slots}
+      meals={meals.filter((m) => m.planned_for === d)}
+      byId={byId}
+      proteinByRecipe={proteinByRecipe}
+      travelOf={travelOf}
+      justRolled={justRolled}
+      onAdd={(slot) => setPicker({ day: d, slot })}
+      onOpen={(m) => setOpenMeal(m.id)}
+      onRoll={(slot) => setRollSheet(slot ? { kind: "slot", day: d, slot } : { kind: "day", day: d })}
+      lunch={lunch}
+      trips={trips}
+      onEditTrip={(trip) => setTripSheet({ trip })}
+      dropCheck={(slot) => dropCheck({ planned_for: d, slot })}
+    />
+  );
 
   return (
-    <main className="relative z-10 mx-auto max-w-2xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
-      <header className="mb-6">
-        <div className="flex items-baseline justify-between">
-          <span className="text-[11px] uppercase tracking-[0.28em] text-[var(--color-muted)]">Plan</span>
-          <span className="text-[11px] uppercase tracking-[0.14em] text-[var(--color-faint)]">
-            {status === "live" ? "● live" : status === "reconnecting" ? "○ reconnecting" : ""}
-          </span>
-        </div>
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <div>
-            <h1 className="font-display-italic text-4xl leading-none text-[var(--color-ink)] sm:text-5xl">
-              {isCurrent ? "This week" : autoForward ? "Next week" : "Week of"}
-            </h1>
-            <p className="mt-2 text-sm text-[var(--color-muted)]">
-              {formatWeekRange(weekOf)}
-              {autoForward && (
-                <>
-                  {" · "}
-                  <Link href={`/plan?week=${prev}`} className="text-[var(--color-terra-dark)] underline-offset-2 hover:underline">
-                    still in {formatWeekRange(prev)} ←
-                  </Link>
-                </>
-              )}
-            </p>
+    <main data-live={status}>
+      <PageHead title={title} sub={status === "reconnecting" ? "Reconnecting" : mealCount === 0 ? "Nothing planned yet." : `${mealCount} ${mealCount === 1 ? "meal" : "meals"} planned.`}>
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-between rounded-[var(--radius-btn)] bg-white/16">
+            <Link href={`/plan?week=${addDays(weekOf, -7)}`} className="icon-btn hover:bg-white/15" aria-label="Week before">
+              <ChevronLeftIcon size={22} />
+            </Link>
+            <span className="truncate text-[15px] font-semibold tabular-nums">{formatWeekRange(weekOf)}</span>
+            <Link href={`/plan?week=${addDays(weekOf, 7)}`} className="icon-btn hover:bg-white/15" aria-label="Week after">
+              <ChevronRightIcon size={22} />
+            </Link>
           </div>
-          <nav className="flex shrink-0 items-center gap-1.5 text-[12px] uppercase tracking-[0.06em]">
-            <Link href={`/plan?week=${prev}`} className="btn-quiet whitespace-nowrap px-3 py-1.5">
-              ← Prev
-            </Link>
-            <Link href={`/plan?week=${next}`} className="btn-quiet whitespace-nowrap px-3 py-1.5">
-              Next →
-            </Link>
-          </nav>
+          <button onClick={() => setRollSheet({ kind: "week" })} className="btn btn-yolk">
+            <Die size={18} /> Roll
+          </button>
+          <button onClick={() => setWeekSheet(true)} className="icon-btn btn-glass" aria-label="More for this week">
+            <DotsIcon size={22} />
+          </button>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {constraints.map((c) => (
-            <span
-              key={c.key}
-              title={`${c.label}: ${c.count} this week, target ${c.target}`}
-              className={
-                c.state === "violated"
-                  ? "rounded-full bg-[var(--color-terra)] px-3 py-1 text-[11px] font-semibold text-[var(--color-cream)] shadow-[0_1px_4px_-1px_rgba(92,31,18,0.5)]"
-                  : c.state === "met"
-                    ? "py-1 text-[11px] font-medium text-[var(--color-sage)]"
-                    : "py-1 text-[11px] text-[var(--color-muted)]"
-              }
-            >
-              {c.text}
-            </span>
-          ))}
-          {canEdit && (
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-              {meals.length > 0 && (
-                <button
-                  onClick={() => setRollSheet({ kind: "week" })}
-                  className="btn-primary whitespace-nowrap px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em]"
-                >
-                  <Die size={13} /> Randomize
-                </button>
-              )}
-              <ShareWeekButton weekOf={weekOf} meals={meals} byId={byId} lunch={lunch} trips={trips} />
-              <Link href={`/plan/print?week=${weekOf}`} className="btn-quiet px-3 py-1.5 text-[11px] uppercase tracking-[0.08em]">
-                Print
+      </PageHead>
+
+      <div className="mx-auto max-w-3xl px-3 sm:px-6">
+        {meals.length > 0 && (
+          <>
+            <Rails rails={rails} />
+            <div className="mt-2 flex items-center gap-1 rounded-2xl bg-brand-tint pl-3.5 pr-0.5">
+              <Link href={`/week?week=${weekOf}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-[15px] leading-tight text-body">
+                <EyeIcon size={20} className="shrink-0 text-brand" />
+                <span className="font-medium text-brand-deep">{ROLE_LABEL.helper} sees this, notes included</span>
               </Link>
-              {tripsReady && (
-                <button
-                  onClick={() => setTripSheet({ trip: null })}
-                  className="btn-quiet whitespace-nowrap px-3 py-1.5 text-[11px] uppercase tracking-[0.08em]"
-                  title="Mark someone as out of town"
-                >
-                  <SuitcaseIcon size={13} /> Travelling
-                </button>
-              )}
-              <WeekActionsMenu weekOf={weekOf} onDone={() => void refetch()} />
+              <button onClick={() => void share()} className="icon-btn text-brand hover:bg-card" aria-label={`Send the week to ${ROLE_LABEL.helper}`}>
+                <ShareIcon size={21} />
+              </button>
             </div>
-          )}
-        </div>
-        {!canEdit && (
-          <p className="mt-3 rounded-xl bg-[var(--color-paper-2)]/50 px-3 py-2 text-xs text-[var(--color-muted)]">
-            Read-only view. Johnny and Lydia plan the week; switch person from the bar below to edit.
-          </p>
+          </>
         )}
-        {trips.length > 0 && (
-          <ul className="mt-4 space-y-2" aria-label="Travelling this week">
-            {trips.map((t) => (
-              <li
-                key={t.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--color-mustard)]/50 bg-[var(--color-mustard)]/12 px-4 py-2.5 text-sm text-[var(--color-ink)]"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <SuitcaseIcon size={16} className="shrink-0 text-[var(--color-terra-dark)]" />
-                  <span className="min-w-0">{tripSummary(t)}</span>
-                </span>
-                {canEdit && (
-                  <button
-                    onClick={() => setTripSheet({ trip: t })}
-                    className="btn-quiet shrink-0 px-3 py-1 text-[11px] uppercase tracking-[0.08em]"
-                    aria-label={`Edit trip: ${tripSummary(t)}`}
-                  >
-                    Edit
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </header>
 
-      {canEdit && meals.length > 0 && showGestureTip && (
-        <div className="mb-5 flex items-start justify-between gap-3 rounded-2xl bg-[var(--color-paper-2)]/50 px-4 py-3 text-xs leading-relaxed text-[var(--color-body)]">
-          <span>
-            Press and hold a meal, then drag it to another day or mealtime. Tap the{" "}
-            <span className="rounded-full border border-[var(--color-line)] bg-[var(--color-paper)]/60 px-1.5 py-0.5 text-[10px] font-semibold">J+L</span> badge
-            to change who&rsquo;s eating. The ⋯ holds notes, a themed swap, and remove.
-          </span>
-          <button onClick={dismissGestureTip} className="btn-quiet shrink-0 px-3 py-1 text-[11px] uppercase tracking-[0.08em]">
-            Got it
+        {trips.map((t) => (
+          <button key={t.id} onClick={() => setTripSheet({ trip: t })} className="mt-3 flex min-h-12 w-full items-center gap-2.5 rounded-2xl bg-yolk-tint px-4 py-2 text-left text-[15px] text-ink">
+            <SuitcaseIcon size={18} className="shrink-0 text-yolk-deep" />
+            <span className="min-w-0 flex-1">{tripSummary(t)}</span>
+            <span className="font-semibold text-brand">Edit</span>
           </button>
-        </div>
-      )}
+        ))}
 
-      {canEdit && meals.length === 0 && (
-        <div className="card-lift mb-5 rounded-2xl border border-dashed border-[var(--color-terra)]/50 bg-[var(--color-card)] px-4 py-4 sm:px-5">
-          <p className="font-display text-lg text-[var(--color-ink)]">A blank week, all yours.</p>
-          <p className="mt-1 text-sm text-[var(--color-muted)]">
-            Roll it from a theme — Lydia&rsquo;s picks, heart healthy, Chinese, quick — or add dish by dish below.
-          </p>
-          <button
-            onClick={() => setRollSheet({ kind: "week" })}
-            className="btn-primary mt-3 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em]"
-          >
-            <Die size={13} /> Randomize the week
-          </button>
-        </div>
-      )}
-
-      <DndContext
-        id="plan-dnd"
-        sensors={sensors}
-        collisionDetection={pointerWithin}
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDragEnd={(e) => void onDragEnd(e)}
-        onDragCancel={endDrag}
-        accessibility={{
-          announcements,
-          screenReaderInstructions: { draggable: "Press and hold a meal, then drag it to another day or mealtime." },
-        }}
-      >
-        <div className="space-y-5">
-          {days.slice(0, 6).map((d) => (
-            <DayCard
-              key={d}
-              day={d}
-              isToday={d === today}
-              slots={slots}
-              meals={meals.filter((m) => m.planned_for === d)}
-              byId={byId}
-              proteinByRecipe={proteinByRecipe}
-              canEdit={canEdit}
-              rollBusy={rollBusy}
-              justRolled={justRolled}
-              onAdd={(slot) => setPicker({ day: d, slot })}
-              onRemove={removeWithUndo}
-              onNote={setNoteFor}
-              onCycleEaters={(m) => patch(m.id, { eaters: nextEaters(m.eaters) })}
-              onRollDay={() => setRollSheet({ kind: "day", day: d })}
-              onRollSlot={(slot) => setRollSheet({ kind: "slot", day: d, slot })}
-              onPickAnother={(m) => void pickAnother(m)}
-              lunch={lunch}
-              lunchReady={lunchReady}
-              onSetLunch={(p, l) => void setLunch(d, p, l)}
-              trips={trips}
-              withLeftovers={withLeftovers}
-              onEditTrip={(t) => setTripSheet({ trip: t })}
-              dropCheck={(slot) => dropCheck({ planned_for: d, slot })}
-            />
-          ))}
-
-          {/* Sunday: rest day, collapsed */}
-          <div className="rounded-2xl border border-dashed border-[var(--color-line)]/80 px-4 py-3">
-            <button
-              onClick={() => setShowSunday((v) => !v)}
-              className="flex w-full items-center justify-between text-left"
-            >
-              <span className="font-display text-lg text-[var(--color-muted)]">
-                {formatDayLabel(days[6])} <span className="text-sm italic">· rest day</span>
-              </span>
-              <span className="text-[12px] uppercase tracking-[0.06em] text-[var(--color-faint)]">
-                {sundayMeals.length > 0 ? `${sundayMeals.length} planned` : showSunday ? "Hide" : "Plan anyway"}
-              </span>
+        {meals.length === 0 && (
+          <EmptyState mood="wink" title="A blank week.">
+            Roll it from a theme, or add dishes one by one below.
+            <button onClick={() => setRollSheet({ kind: "week" })} className="btn btn-primary mx-auto mt-4 flex">
+              <Die size={18} /> Roll the week
             </button>
-            {(showSunday || sundayMeals.length > 0) && (
-              <div className="mt-3">
-                <DayCard
-                  day={days[6]}
-                  isToday={days[6] === today}
-                  slots={slots}
-                  meals={sundayMeals}
-                  byId={byId}
-                  proteinByRecipe={proteinByRecipe}
-                  canEdit={canEdit}
-                  rollBusy={rollBusy}
-                  justRolled={justRolled}
-                  onAdd={(slot) => setPicker({ day: days[6], slot })}
-                  onRemove={removeWithUndo}
-                  onNote={setNoteFor}
-                  onCycleEaters={(m) => patch(m.id, { eaters: nextEaters(m.eaters) })}
-                  onRollDay={() => setRollSheet({ kind: "day", day: days[6] })}
-                  onRollSlot={(slot) => setRollSheet({ kind: "slot", day: days[6], slot })}
-                  onPickAnother={(m) => void pickAnother(m)}
-                  lunch={lunch}
-                  lunchReady={lunchReady}
-                  onSetLunch={(p, l) => void setLunch(days[6], p, l)}
-                  trips={trips}
-                  withLeftovers={withLeftovers}
-                  onEditTrip={(t) => setTripSheet({ trip: t })}
-                  dropCheck={(slot) => dropCheck({ planned_for: days[6], slot })}
-                  bare
-                />
-              </div>
+          </EmptyState>
+        )}
+
+        <DndContext
+          id="plan-dnd"
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDragEnd={(e) => void onDragEnd(e)}
+          onDragCancel={endDrag}
+          accessibility={{
+            announcements,
+            screenReaderInstructions: { draggable: "Press and hold a dish, then drag it to another day or mealtime." },
+          }}
+        >
+          <div className={`space-y-4 ${past.length > 0 ? "mt-1" : "mt-4"}`}>
+            {past.length > 0 && (
+              <button onClick={() => setShowPast(true)} className="btn btn-ghost !mb-[-0.75rem] w-full">
+                Show {past.length === 1 ? formatDayLabel(past[0]) : `${DAY_SHORT[isoDow(past[0])]} to ${DAY_SHORT[isoDow(past[past.length - 1])]}`}
+              </button>
+            )}
+            {days.slice(past.length, 6).map(dayCard)}
+            {sundayOpen ? (
+              dayCard(days[6])
+            ) : (
+              <button onClick={() => setShowSunday(true)} className="flex min-h-14 w-full items-center justify-between rounded-[var(--radius-card)] px-4 text-left shadow-[inset_0_0_0_1.5px_var(--color-line)]">
+                <span className="text-[15px] text-muted">
+                  <span className="font-semibold text-ink">{formatDayLabel(days[6])}</span>, rest day
+                </span>
+                <span className="text-[15px] font-semibold text-brand">Plan it</span>
+              </button>
             )}
           </div>
-        </div>
 
-        {/* The lifted chip. Portalled: <main> is its own stacking context, so a fixed layer
-            inside it renders under the tab bar. No drop animation: the chip is already in
-            its new row (with the rolled-in flash) by the time the finger lifts. */}
-        {isClient &&
-          createPortal(
-            <DragOverlay dropAnimation={null} zIndex={70}>
-              {dragMeal ? (
-                <DragFace
-                  meal={dragMeal}
-                  recipe={dragMeal.recipe_id ? byId[dragMeal.recipe_id] : undefined}
-                  eaters={eatersChip(mealTravel(dragMeal, trips, withLeftovers.has(dragMeal.id)).eaters)}
-                  caption={dragCaption}
-                />
-              ) : null}
-            </DragOverlay>,
-            document.body,
-          )}
-      </DndContext>
+          {/* The lifted dish. Portalled so nothing on the page can clip it or sit above it. No drop
+              animation: it is already in its new row by the time the finger lifts. */}
+          {isClient &&
+            createPortal(
+              <DragOverlay dropAnimation={null} zIndex={70}>
+                {dragMeal ? <DragFace meal={dragMeal} recipe={dragMeal.recipe_id ? byId[dragMeal.recipe_id] : undefined} caption={dragCaption} /> : null}
+              </DragOverlay>,
+              document.body,
+            )}
+        </DndContext>
 
-      {canEdit && !hasSnacks && (
-        <div className="mt-6">
-          <button onClick={() => setShowSnacks((v) => !v)} className="btn-quiet px-3 py-1.5 text-[11px] uppercase tracking-[0.08em]">
-            {showSnacks ? "Hide snack row" : "+ Snack row"}
+        {!hasSnacks && (
+          <button onClick={() => setShowSnacks((v) => !v)} className="btn btn-ghost mt-3">
+            {showSnacks ? "Hide the snack row" : "Add a snack row"}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      {rollToast && !undo && (
-        <div className="fixed inset-x-4 bottom-24 z-40 mx-auto max-w-md rounded-2xl bg-[var(--color-ink)] px-4 py-3 text-sm text-[var(--color-cream)] shadow-xl" role="status">
-          <div className="flex items-center justify-between gap-3">
-            <span className="min-w-0">
-              <span className={rollToast.die === false ? "line-clamp-2 block" : "block truncate"}>
-                {rollToast.die !== false && <Die size={12} className="mr-1.5 inline-block align-[-1px] text-[var(--color-mustard)]" />}
-                {rollToast.text}
-              </span>
-              {rollToast.theme && <span className="block truncate text-[11px] uppercase tracking-[0.08em] text-[var(--color-cream)]/60">theme: {rollToast.theme}</span>}
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5">
-              {rollToast.again && (
-                <button
-                  onClick={rollToast.again}
-                  disabled={rollBusy}
-                  className="rounded-full border border-[var(--color-cream)]/40 px-3 py-1 text-[12px] uppercase tracking-[0.06em] hover:bg-[var(--color-cream)]/10 disabled:opacity-50"
-                >
-                  {rollBusy ? "…" : "Again"}
-                </button>
-              )}
-              {rollToast.undo && (
-                <button
-                  onClick={() => {
-                    rollToast.undo?.();
-                    setRollToast(null);
-                  }}
-                  className="rounded-full border border-[var(--color-cream)]/40 px-3 py-1 text-[12px] uppercase tracking-[0.06em] hover:bg-[var(--color-cream)]/10"
-                >
-                  {rollToast.undoLabel ?? "Undo"}
-                </button>
-              )}
-            </span>
-          </div>
-        </div>
-      )}
+      <Toast toast={toast} onDone={() => show(null)} />
 
-      {undo && (
-        <div className="fixed inset-x-4 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-[var(--color-ink)] px-4 py-3 text-sm text-[var(--color-cream)] shadow-xl" role="status">
-          <span className="truncate">Removed {undo.title}</span>
-          <button onClick={undoRemove} className="shrink-0 rounded-full border border-[var(--color-cream)]/40 px-3 py-1 text-[12px] uppercase tracking-[0.06em] hover:bg-[var(--color-cream)]/10">
-            Undo
-          </button>
-        </div>
-      )}
-
-      {rollSheet && canEdit && (
-        <RandomizeSheet
-          scope={rollSheet}
+      {weekSheet && (
+        <WeekSheet
           weekOf={weekOf}
-          meals={meals}
-          recipes={recipes}
-          onDone={() => void refetch()}
-          onClose={() => setRollSheet(null)}
+          uncooked={meals.filter((m) => !m.cooked_at).length}
+          tripsReady={tripsReady}
+          onTrip={() => {
+            setWeekSheet(false);
+            setTripSheet({ trip: null });
+          }}
+          onChanged={(text) => {
+            say(text);
+            void refetch();
+          }}
+          onClose={() => setWeekSheet(false)}
         />
       )}
 
-      {tripSheet && canEdit && (
+      {rollSheet && <RandomizeSheet scope={rollSheet} weekOf={weekOf} meals={meals} recipes={recipes} onDone={() => void refetch()} onClose={() => setRollSheet(null)} />}
+
+      {tripSheet && (
         <TripSheet
           trip={tripSheet.trip}
           defaults={newTripDefaults(role, weekOf, today)}
@@ -701,43 +450,65 @@ export function WeekPlanner({
         />
       )}
 
-      {noteFor && (
-        <NoteSheet
-          meal={noteFor}
-          title={mealTitle(noteFor, byId)}
-          onClose={() => setNoteFor(null)}
-          onSave={async (note) => {
-            await patch(noteFor.id, { note });
-            setNoteFor(null);
+      {opened && (
+        <MealSheet
+          key={opened.id}
+          meal={opened}
+          title={mealTitle(opened, byId)}
+          travel={travelOf(opened)}
+          recipeHref={hrefFor(opened, travelOf(opened))}
+          lunch={lunch}
+          lunchReady={lunchReady}
+          onSetLunch={(p, l) => void setLunch(opened.planned_for, p, l)}
+          onEaters={(eaters) => void patch(opened.id, { eaters })}
+          onNote={(note) => void saveNote(opened, note)}
+          onSwap={
+            opened.recipe_id !== null && opened.leftover_of === null && !opened.cooked_at
+              ? () => {
+                  setOpenMeal(null);
+                  void swap(opened, asNew(opened));
+                }
+              : null
+          }
+          onRemove={() => {
+            setOpenMeal(null);
+            void removeWithUndo(opened);
           }}
+          onClose={() => setOpenMeal(null)}
         />
       )}
 
-      {picker && canEdit && (
+      {picker && (
         <RecipePickerSheet
           day={picker.day}
           slot={picker.slot}
           recipes={recipes}
+          onPlan={new Set(meals.map((m) => m.recipe_id).filter((id): id is string => id !== null))}
           pairWith={meals
             .filter((m) => m.planned_for === picker.day && m.slot === picker.slot && m.recipe_id !== null && m.leftover_of === null)
             .map((m) => byId[m.recipe_id!])
-            .filter((r): r is PlannerRecipe => !!r)}
+            .filter((r): r is LibraryRecipe => !!r)}
           leftoverCandidates={meals
             .filter((m): m is PlannedMeal & { recipe_id: string } => m.recipe_id !== null && m.leftover_of === null && m.planned_for <= picker.day && !(m.planned_for === picker.day && m.slot === picker.slot))
             .map((m) => ({ id: m.id, recipe_id: m.recipe_id, planned_for: m.planned_for, slot: m.slot, title: byId[m.recipe_id]?.title ?? "Recipe" }))}
-          onPick={async (recipeId) => {
-            await add({ planned_for: picker.day, slot: picker.slot, recipe_id: recipeId });
-          }}
-          onPickCustom={async (text) => {
-            await add({ planned_for: picker.day, slot: picker.slot, custom_text: text });
-          }}
-          onPickLeftover={async (plannedMealId, recipeId) => {
-            await add({ planned_for: picker.day, slot: picker.slot, recipe_id: recipeId, leftover_of: plannedMealId });
-          }}
+          onAdd={async (dish) => (await add({ planned_for: picker.day, slot: picker.slot, ...dish })) !== null}
           onClose={() => setPicker(null)}
         />
       )}
     </main>
+  );
+}
+
+/** The dietitian's three numbers, said once and quietly. */
+function Rails({ rails }: { rails: ConstraintStatus[] }) {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-0.5 px-1 pt-1 text-sm" aria-label="This week against the dietitian’s plan">
+      {rails.map((r) => (
+        <li key={r.key} className={r.state === "violated" ? "font-medium text-yolk-deep" : r.state === "met" ? "text-leaf" : "text-muted"}>
+          {r.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -748,171 +519,86 @@ function DayCard({
   meals,
   byId,
   proteinByRecipe,
-  canEdit,
-  rollBusy,
+  travelOf,
   justRolled,
   onAdd,
-  onRemove,
-  onNote,
-  onCycleEaters,
-  onRollDay,
-  onRollSlot,
-  onPickAnother,
+  onOpen,
+  onRoll,
   lunch,
-  lunchReady,
-  onSetLunch,
   trips,
-  withLeftovers,
   onEditTrip,
   dropCheck,
-  bare = false,
 }: {
   day: string;
   isToday: boolean;
   slots: Slot[];
   meals: PlannedMeal[];
-  byId: Record<string, PlannerRecipe>;
+  byId: Record<string, LibraryRecipe>;
   proteinByRecipe: Record<string, { j: number; l: number }>;
-  canEdit: boolean;
-  rollBusy: boolean;
+  travelOf: (m: PlannedMeal) => MealTravel;
   justRolled: Set<number>;
   onAdd: (slot: Slot) => void;
-  onRemove: (m: PlannedMeal) => void;
-  onNote: (m: PlannedMeal) => void;
-  onCycleEaters: (m: PlannedMeal) => void;
-  onRollDay: () => void;
-  onRollSlot: (slot: Slot) => void;
-  onPickAnother: (m: PlannedMeal) => void;
+  onOpen: (m: PlannedMeal) => void;
+  /** A mealtime, or the whole day when left out. */
+  onRoll: (slot?: Slot) => void;
   lunch: LunchLocationRow[];
-  lunchReady: boolean;
-  onSetLunch: (person: LunchPerson, location: LunchLocation) => void;
   trips: TripRow[];
-  withLeftovers: Set<number>;
   onEditTrip: (t: TripRow) => void;
-  /** While a meal is being dragged: may it land on this day's mealtime? null when nothing is held. */
+  /** While a dish is being dragged: may it land on this day's mealtime? null when nothing is held. */
   dropCheck: (slot: Slot) => MoveCheck | null;
-  bare?: boolean;
 }) {
-  const travelOf = (m: PlannedMeal) => mealTravel(m, trips, withLeftovers.has(m.id));
-  const away: DayTravel[] = travelOnDay(trips, day);
-  // Protein for the day from the heart-healthy recipes' notes (J / L grams). Partial when a recipe has none.
-  // One-off items (no recipe) don't count as missing — they're extras, not mains. A traveller eats none of it.
-  const protein = meals.reduce(
-    (acc, m) => {
-      if (m.recipe_id === null) return acc;
-      const p = proteinByRecipe[m.recipe_id];
-      if (!p) return { ...acc, missing: acc.missing + 1 };
-      const eaters = travelOf(m).eaters;
-      if (eaters === null) return acc;
-      if (eaters === "johnny") return { ...acc, j: acc.j + p.j };
-      if (eaters === "lydia") return { ...acc, l: acc.l + p.l };
-      return { ...acc, j: acc.j + p.j, l: acc.l + p.l };
-    },
-    { j: 0, l: 0, missing: 0 },
-  );
-  const showProtein = meals.length > 0 && protein.j + protein.l > 0;
+  const pack = packNote(lunchAway(lunch, day, travellersAt(trips, day, "lunch")));
   return (
-    <section
-      className={
-        bare
-          ? ""
-          : `card-lift rounded-2xl border bg-[var(--color-card)] ${
-              isToday ? "border-[var(--color-terra)]/70" : "border-[var(--color-line)]"
-            }`
-      }
-    >
-      {!bare && (
-        <div className="flex items-center justify-between border-b border-[var(--color-line)]/60 px-4 py-2.5">
-          <h2 className="font-display text-xl text-[var(--color-ink)]">{formatDayLabel(day)}</h2>
-          <span className="ml-3 flex items-center gap-2">
-            {showProtein && (
-              <span
-                className="text-[11px] uppercase tracking-[0.08em] tabular-nums text-[var(--color-muted)]"
-                title={`Protein from the recipes' notes${protein.missing ? ` (${protein.missing} meal${protein.missing > 1 ? "s" : ""} without a figure)` : ""}. Targets J 110-150 g, L 70-80 g.`}
-              >
-                protein J {protein.j} · L {protein.l}{protein.missing ? " +" : ""}
-              </span>
-            )}
-            {isToday && (
-              <span className="rounded-full bg-[var(--color-terra)] px-2 py-0.5 text-[10px] uppercase tracking-[0.18em] text-[var(--color-cream)]">
-                Today
-              </span>
-            )}
-            {canEdit && (
-              <button
-                onClick={onRollDay}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-line)]/70 bg-[var(--color-card)] text-base leading-none text-[var(--color-muted)] transition-colors hover:border-[var(--color-terra)] hover:text-[var(--color-terra)]"
-                title={`Randomize ${formatDayLabel(day)}`}
-                aria-label={`Randomize ${formatDayLabel(day)}`}
-              >
-                <Die size={14} />
-              </button>
-            )}
-          </span>
-        </div>
-      )}
-      {away.map((dt) => (
-        <button
-          key={dt.person}
-          type="button"
-          onClick={canEdit ? () => onEditTrip(dt.trip) : undefined}
-          disabled={!canEdit}
-          className={`flex w-full items-center gap-2 border-b border-[var(--color-mustard)]/40 bg-[var(--color-mustard)]/10 px-4 py-1.5 text-left text-xs text-[var(--color-ink)] ${canEdit ? "hover:bg-[var(--color-mustard)]/20" : ""}`}
-          aria-label={`${dayChipText(dt)}.${canEdit ? " Tap to edit the trip." : ""}`}
-        >
-          <SuitcaseIcon size={13} className="shrink-0 text-[var(--color-terra-dark)]" />
+    <section className="card overflow-hidden" aria-label={formatDayLabel(day)}>
+      <div className={`flex min-h-12 items-center gap-2 pl-4 pr-1 ${isToday ? "bg-yolk" : ""}`}>
+        <h2 className="font-display text-xl text-ink">{formatDayLabel(day)}</h2>
+        {isToday && <span className="text-sm font-semibold text-ink">Today</span>}
+        <span className={`ml-auto text-[13px] tabular-nums ${isToday ? "text-ink" : "text-muted"}`} title="From the recipes’ notes. Targets: Johnny 110 to 150 g, Lydia 70 to 80 g.">
+          {dayProtein(meals, proteinByRecipe, travelOf)}
+        </span>
+        <button onClick={() => onRoll()} className={`icon-btn ${isToday ? "text-ink" : "text-faint hover:text-brand"}`} aria-label={`Roll dishes for ${formatDayLabel(day)}`}>
+          <Die size={19} />
+        </button>
+      </div>
+      {travelOnDay(trips, day).map((dt) => (
+        <button key={dt.person} type="button" onClick={() => onEditTrip(dt.trip)} className="flex min-h-11 w-full items-center gap-2 bg-yolk-tint px-4 text-left text-sm text-ink">
+          <SuitcaseIcon size={15} className="shrink-0 text-yolk-deep" />
           {dayChipText(dt)}
         </button>
       ))}
-      <div className={bare ? "" : "px-2 py-1"}>
+      <div className="px-1.5 pb-1.5">
         {slots.map((slot) => {
           const ms = meals.filter((m) => m.slot === slot);
+          const name = SLOT_LABEL[slot];
           return (
-            <SlotRow key={slot} day={day} slot={slot} canEdit={canEdit} check={dropCheck(slot)}>
-              <div className="w-16 shrink-0 pt-2 text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--color-muted)]">
-                {SLOT_LABEL[slot]}
+            <SlotRow key={slot} day={day} slot={slot} check={dropCheck(slot)}>
+              <div className="w-[4.6rem] shrink-0 pt-1.5 text-sm font-medium text-muted">
+                {name}
+                {ms.length > 0 && (
+                  <button onClick={() => onAdd(slot)} className="-mb-2 -ml-2.5 flex h-10 w-10 items-center justify-center rounded-xl text-brand hover:bg-brand-tint" aria-label={`Add another dish to ${name.toLowerCase()}, ${formatDayLabel(day)}`}>
+                    <PlusIcon size={20} />
+                  </button>
+                )}
               </div>
-              <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 {ms.map((m) => (
-                  <MealChip
-                    key={m.id}
-                    meal={m}
-                    travel={travelOf(m)}
-                    recipe={m.recipe_id ? byId[m.recipe_id] : undefined}
-                    canEdit={canEdit}
-                    flash={justRolled.has(m.id)}
-                    onRemove={() => onRemove(m)}
-                    onNote={() => onNote(m)}
-                    onCycleEaters={() => onCycleEaters(m)}
-                    onPickAnother={() => onPickAnother(m)}
-                  />
+                  <MealChip key={m.id} meal={m} travel={travelOf(m)} recipe={m.recipe_id ? byId[m.recipe_id] : undefined} flash={justRolled.has(m.id)} onOpen={() => onOpen(m)} />
                 ))}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {canEdit && (
+                {ms.length === 0 && (
+                  <div className="flex gap-1.5">
                     <button
                       onClick={() => onAdd(slot)}
-                      className="inline-flex min-h-9 items-center rounded-full border border-dashed border-[var(--color-line)] bg-[var(--color-paper)]/25 px-3 text-[12px] font-medium text-[var(--color-muted)] transition-colors hover:border-[var(--color-terra)] hover:bg-[var(--color-terra)]/5 hover:text-[var(--color-terra)]"
-                      aria-label={`Add to ${SLOT_LABEL[slot]}`}
+                      className="flex min-h-11 flex-1 items-center gap-2 rounded-xl px-3 text-[15px] font-medium text-brand shadow-[inset_0_0_0_1.5px_var(--color-line-soft)] hover:bg-brand-tint"
+                      aria-label={`Add ${name.toLowerCase()} on ${formatDayLabel(day)}`}
                     >
-                      + Add
+                      <PlusIcon size={18} /> Add
                     </button>
-                  )}
-                  {canEdit && ms.length === 0 && (
-                    <button
-                      onClick={() => onRollSlot(slot)}
-                      disabled={rollBusy}
-                      className="inline-flex min-h-9 items-center rounded-full border border-dashed border-[var(--color-line)] bg-[var(--color-paper)]/25 px-2.5 text-sm leading-none text-[var(--color-muted)] transition-colors hover:border-[var(--color-terra)] hover:bg-[var(--color-terra)]/5 hover:text-[var(--color-terra)] disabled:opacity-50"
-                      title={`Surprise ${SLOT_LABEL[slot].toLowerCase()} — pick a theme and roll`}
-                      aria-label={`Surprise ${SLOT_LABEL[slot].toLowerCase()} — pick a theme and roll`}
-                    >
-                      <Die size={14} className={rollBusy ? "animate-dice" : ""} />
+                    <button onClick={() => onRoll(slot)} className="icon-btn text-faint shadow-[inset_0_0_0_1.5px_var(--color-line-soft)] hover:text-brand" aria-label={`Roll a dish for ${name.toLowerCase()} on ${formatDayLabel(day)}`}>
+                      <Die size={18} />
                     </button>
-                  )}
-                  {!canEdit && ms.length === 0 && <span className="text-xs text-[var(--color-faint)]">—</span>}
-                  {slot === "lunch" && lunchReady && (canEdit || ms.length > 0) && (
-                    <LunchPills day={day} rows={lunch} canEdit={canEdit} onSet={onSetLunch} travelling={travellersAt(trips, day, "lunch")} />
-                  )}
-                </div>
+                  </div>
+                )}
+                {slot === "lunch" && pack && ms.length > 0 && <p className="px-1 text-sm font-medium text-yolk-deep">{pack}</p>}
               </div>
             </SlotRow>
           );
@@ -922,24 +608,34 @@ function DayCard({
   );
 }
 
-/** One mealtime row of a day, and a drop target while a meal is held over it. The highlight
+/** "Protein J 120 g, L 75 g", from the recipes that carry a figure. A traveller eats none of it. */
+function dayProtein(meals: PlannedMeal[], byRecipe: Record<string, { j: number; l: number }>, travelOf: (m: PlannedMeal) => MealTravel): string | null {
+  let j = 0;
+  let l = 0;
+  for (const m of meals) {
+    const p = m.recipe_id ? byRecipe[m.recipe_id] : undefined;
+    if (!p) continue;
+    const e = travelOf(m).eaters;
+    if (e === "both" || e === "johnny") j += p.j;
+    if (e === "both" || e === "lydia") l += p.l;
+  }
+  return j + l > 0 ? `Protein J ${j} g, L ${l} g` : null;
+}
+
+/** One mealtime row of a day, and a drop target while a dish is held over it. The highlight
  *  is paint only (tint + inset ring, no size change), so the rects dnd-kit measured when the
- *  drag began stay true. A row that refuses the meal only dims: the caption on the held
- *  chip says why, and a ring there would read as "yes". */
-function SlotRow({ day, slot, canEdit, check, children }: { day: string; slot: Slot; canEdit: boolean; check: MoveCheck | null; children: ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id: slotDropId(day, slot), data: { planned_for: day, slot } satisfies MoveTarget, disabled: !canEdit });
+ *  drag began stay true. A row that refuses the dish only dims: the caption on the held
+ *  dish says why, and a ring there would read as "yes". */
+function SlotRow({ day, slot, check, children }: { day: string; slot: Slot; check: MoveCheck | null; children: ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: slotDropId(day, slot), data: { planned_for: day, slot } satisfies MoveTarget });
   const lit = isOver && check !== null && !(check.ok && check.same);
   return (
     <div
       ref={setNodeRef}
       data-slot={`${day}:${slot}`}
       data-drop={lit ? (check.ok ? "ok" : "refused") : undefined}
-      className={`flex gap-3 border-b px-2 py-2 transition-[background-color,box-shadow] duration-150 last:border-b-0 ${
-        !lit
-          ? "border-[var(--color-line)]/40"
-          : check.ok
-            ? "rounded-xl border-transparent bg-[var(--color-terra)]/10 ring-2 ring-inset ring-[var(--color-terra)]/60"
-            : "rounded-xl border-transparent bg-[var(--color-ink)]/5"
+      className={`flex gap-1 border-t px-2.5 py-2 transition-[background-color,box-shadow] duration-150 ${
+        !lit ? "border-line-soft" : check.ok ? "rounded-xl border-transparent bg-brand-tint ring-2 ring-inset ring-brand" : "rounded-xl border-transparent bg-ink/5"
       }`}
     >
       {children}
@@ -947,290 +643,91 @@ function SlotRow({ day, slot, canEdit, check, children }: { day: string; slot: S
   );
 }
 
-/** A meal's picture: the recipe photo, its initial, or the pencil of a one-off. */
-function MealThumb({ meal, recipe }: { meal: PlannedMeal; recipe: PlannerRecipe | undefined }) {
-  return (
-    <span className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg ${meal.recipe_id === null ? "border border-[var(--color-line)] bg-[var(--color-paper)]/40 text-[13px] text-[var(--color-muted)]" : "bg-[var(--color-paper-2)]"}`}>
-      {meal.recipe_id === null ? (
-        <span aria-hidden>✎</span>
-      ) : recipe?.image_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumb(recipe.image_url, 96)!} alt="" draggable={false} className="h-full w-full object-cover" loading="lazy" />
-      ) : (
-        <span aria-hidden className="font-display text-sm text-[var(--color-faint)]">{(recipe?.title ?? "?").slice(0, 1)}</span>
-      )}
-    </span>
-  );
+/** A meal's picture: the plate, or a note mark for a one-off line. */
+function MealThumb({ meal, recipe }: { meal: PlannedMeal; recipe: LibraryRecipe | undefined }) {
+  if (meal.recipe_id === null)
+    return (
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-well text-muted">
+        <NoteIcon size={20} />
+      </span>
+    );
+  return <Plate src={recipe?.image_url} status={recipe?.status} px={44} className="w-11 shrink-0" />;
 }
 
-/** The meal as it looks in the hand: lifted off the page, tilted a touch, with a line
+/** What is unusual about this meal, in a few words. The ordinary case says nothing. */
+function mealFacts(meal: PlannedMeal, travel: MealTravel, recipe: LibraryRecipe | undefined): string | null {
+  const bits: string[] = [];
+  if (meal.leftover_of !== null) bits.push("Leftovers");
+  else if (recipe?.status === "new") bits.push("Never tried");
+  if (travel.eaters === null) bits.push("Nobody home");
+  else if (travel.eaters !== "both") bits.push(EATERS_LABEL[travel.eaters]);
+  return bits.length ? bits.join(", ") : null;
+}
+
+/** The dish as it looks in the hand: lifted off the page, tilted a touch, with a line
  *  above it saying where it would land (or why it can't). */
-function DragFace({
-  meal,
-  recipe,
-  eaters,
-  caption,
-}: {
-  meal: PlannedMeal;
-  recipe: PlannerRecipe | undefined;
-  eaters: string;
-  caption: { ok: boolean; text: string } | null;
-}) {
+function DragFace({ meal, recipe, caption }: { meal: PlannedMeal; recipe: LibraryRecipe | undefined; caption: { ok: boolean; text: string } | null }) {
   return (
     <div className="relative h-full w-full cursor-grabbing">
       {caption && (
         <span
           aria-hidden
-          // no wider than the held chip, which is already on screen: a long reason wraps
-          className={`absolute bottom-full left-1 mb-2 w-max max-w-full text-balance rounded-2xl px-3 py-1 text-[12px] font-medium leading-snug shadow-md ${
-            caption.ok
-              ? "bg-[var(--color-ink)] text-[var(--color-cream)]"
-              : "border border-[var(--color-terra)]/50 bg-[var(--color-cream)] text-[var(--color-terra-dark)]"
-          }`}
+          // no wider than the held dish, which is already on screen: a long reason wraps
+          className={`absolute bottom-full left-1 mb-2 w-max max-w-full text-balance rounded-xl px-3 py-1.5 text-sm font-semibold leading-snug shadow-md ${caption.ok ? "bg-ink text-white" : "bg-card text-chilli"}`}
         >
           {caption.text}
         </span>
       )}
-      <div className="animate-lift flex h-full w-full -rotate-1 scale-[1.02] items-center gap-2.5 rounded-xl border border-[var(--color-terra)]/70 bg-[var(--color-card)] py-1.5 pl-1.5 pr-2 text-[13px] shadow-[0_18px_34px_-14px_rgba(85,55,25,0.6)]">
+      <div className="animate-lift flex h-full w-full -rotate-1 scale-[1.02] items-center gap-2.5 rounded-2xl bg-card py-1.5 pl-1.5 pr-2 shadow-[0_18px_34px_-14px_rgb(16_27_75/0.6)] ring-2 ring-yolk">
         <MealThumb meal={meal} recipe={recipe} />
-        <span className="line-clamp-2 min-w-0 flex-1 leading-tight text-[var(--color-ink)]">
-          {meal.leftover_of !== null && <span className="text-[var(--color-muted)]">Leftovers · </span>}
-          {meal.recipe_id === null ? meal.custom_text : (recipe?.title ?? "Recipe")}
-        </span>
-        <span className="inline-flex min-h-7 shrink-0 items-center rounded-full border border-[var(--color-line)] bg-[var(--color-paper)]/50 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--color-body)]">
-          {eaters}
-        </span>
+        <span className="line-clamp-2 min-w-0 flex-1 text-[15px] font-semibold leading-tight text-ink">{meal.recipe_id === null ? meal.custom_text : (recipe?.title ?? "Recipe")}</span>
       </div>
     </div>
   );
 }
 
-/** Lunch row only: one pill per planner, "J · home" or "J · office". Tap flips it; Shallaine sees it read-only.
- *  Someone travelling at lunch gets a fixed "J away" pill: there is no lunch to pack. */
-function LunchPills({
-  day,
-  rows,
-  canEdit,
-  onSet,
-  travelling = [],
-}: {
-  day: string;
-  rows: LunchLocationRow[];
-  canEdit: boolean;
-  onSet: (person: LunchPerson, location: LunchLocation) => void;
-  travelling?: LunchPerson[];
-}) {
-  return (
-    <span className="ml-auto flex shrink-0 items-center gap-1">
-      {LUNCH_PEOPLE.map((p) => {
-        if (travelling.includes(p)) {
-          return (
-            <span
-              key={p}
-              className="inline-flex min-h-7 items-center rounded-full border border-dashed border-[var(--color-line)] px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--color-faint)]"
-              title={`${LUNCH_PERSON_LABEL[p]} is travelling`}
-              aria-label={`${LUNCH_PERSON_LABEL[p]} is travelling at lunch.`}
-            >
-              {LUNCH_PERSON_SHORT[p]} away
-            </span>
-          );
-        }
-        const loc = lunchLocationOf(rows, day, p);
-        const office = loc === "office";
-        const where = office ? "packed for the office" : "at home";
-        return (
-          <button
-            key={p}
-            onClick={canEdit ? () => onSet(p, toggleLunchLocation(loc)) : undefined}
-            disabled={!canEdit}
-            className={`inline-flex min-h-7 items-center rounded-full border px-2 text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors ${
-              office
-                ? "border-[var(--color-terra)]/70 bg-[var(--color-terra)]/10 text-[var(--color-terra-dark)]"
-                : "border-[var(--color-line)] bg-[var(--color-paper)]/50 text-[var(--color-muted)]"
-            } ${canEdit ? "hover:border-[var(--color-terra)]" : ""}`}
-            title={`${LUNCH_PERSON_LABEL[p]}'s lunch: ${where}${canEdit ? " (tap to change)" : ""}`}
-            aria-label={`${LUNCH_PERSON_LABEL[p]}'s lunch: ${where}.${canEdit ? " Tap to change." : ""}`}
-          >
-            {LUNCH_PERSON_SHORT[p]} · {office ? "office" : "home"}
-          </button>
-        );
-      })}
-    </span>
-  );
-}
-
-function MealChip({
-  meal,
-  travel,
-  recipe,
-  canEdit,
-  flash = false,
-  onRemove,
-  onNote,
-  onCycleEaters,
-  onPickAnother,
-}: {
-  meal: PlannedMeal;
-  /** Who eats once travellers are out, and how much to cook (travel.ts). */
-  travel: MealTravel;
-  recipe: PlannerRecipe | undefined;
-  canEdit: boolean;
-  flash?: boolean;
-  onRemove: () => void;
-  onNote: () => void;
-  onCycleEaters: () => void;
-  onPickAnother: () => void;
-}) {
-  const cooked = !!meal.cooked_at;
+function MealChip({ meal, travel, recipe, flash, onOpen }: { meal: PlannedMeal; travel: MealTravel; recipe: LibraryRecipe | undefined; flash: boolean; onOpen: () => void }) {
+  // A saved meal only: a pending one has no row to move yet.
   const pending = meal.id < 0;
-  const travelling = travel.away.length > 0;
-  // The recipe page scales to how much gets cooked (a leftover source keeps its usual amount).
-  const recipeHref = `/recipes/${meal.recipe_id}?eaters=${travel.cook ?? meal.eaters}&pm=${meal.id}`;
-  const [menu, setMenu] = useState(false);
-  useEffect(() => {
-    if (!menu) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menu]);
-  // The whole chip is the handle. A saved meal only: a pending one has no row to move yet.
-  const draggable = canEdit && !pending;
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: mealDragId(meal.id), data: { mealId: meal.id }, disabled: !draggable });
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: mealDragId(meal.id), data: { mealId: meal.id }, disabled: pending });
+  const href = hrefFor(meal, travel);
+  const title = meal.recipe_id === null ? (meal.custom_text ?? "One-off") : (recipe?.title ?? "Recipe");
+  const facts = mealFacts(meal, travel, recipe);
+  const words = (
+    <>
+      <span className={`line-clamp-3 text-[15px] leading-tight ${meal.recipe_id === null ? "text-body" : "font-semibold text-ink"}`}>{title}</span>
+      {facts && <span className="mt-0.5 block text-[13px] leading-tight text-muted">{facts}</span>}
+    </>
+  );
   return (
-    <span className="relative block w-full">
-      <span
+    <div>
+      <div
         ref={setNodeRef}
         {...listeners}
         data-meal={meal.id}
         onClickCapture={swallowClickAfterDrop}
-        className={`flex w-full items-center gap-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] py-1.5 pl-1.5 pr-1 text-[13px] shadow-[0_1px_3px_-1px_rgba(85,55,25,0.3)] ${
-          // no text selection or iOS link callout on the press-and-hold that picks it up
-          draggable ? "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none]" : ""
-        } ${isDragging ? "border-dashed opacity-40 shadow-none" : ""} ${pending ? "opacity-60" : ""} ${flash ? "animate-rolled-in" : ""}`}
+        // no text selection or iOS link callout on the press-and-hold that picks it up
+        className={`flex w-full items-center gap-2.5 rounded-2xl ${pending ? "opacity-60" : "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none]"} ${isDragging ? "opacity-30" : ""} ${flash ? "animate-rolled-in" : ""}`}
       >
         <MealThumb meal={meal} recipe={recipe} />
-        {meal.recipe_id === null ? (
-          <span
-            className="line-clamp-2 min-w-0 flex-1 leading-tight text-[var(--color-ink)]"
-            title={meal.custom_text ?? undefined}
-          >
-            {meal.custom_text}
-            {meal.note && <span className="ml-1 text-[var(--color-terra-dark)]" title={meal.note} aria-label="has a note">✎</span>}
-          </span>
+        {href ? (
+          <Link href={href} draggable={false} className="min-w-0 flex-1 py-1.5">
+            {words}
+          </Link>
         ) : (
-        <Link
-          href={recipeHref}
-          draggable={false}
-          className="line-clamp-2 min-w-0 flex-1 leading-tight text-[var(--color-ink)] hover:text-[var(--color-terra)]"
-          title={recipe?.title}
-        >
-          {meal.leftover_of !== null && <span className="text-[var(--color-muted)]">Leftovers · </span>}
-          {recipe?.title ?? "Recipe"}
-          {meal.note && <span className="ml-1 text-[var(--color-terra-dark)]" title={meal.note} aria-label="has a note">✎</span>}
-        </Link>
+          <button onClick={onOpen} disabled={pending} className="min-w-0 flex-1 py-1.5 text-left">
+            {words}
+          </button>
         )}
-        <span className="flex shrink-0 items-center gap-1">
-          {travelling ? (
-            // Someone planned for this meal is out of town: the trip decides, so the chip is fixed.
-            <span
-              className="inline-flex min-h-7 items-center gap-1 rounded-full border border-[var(--color-mustard)]/60 bg-[var(--color-mustard)]/15 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--color-ink)]"
-              title={`${eatersSentence(travel)} Edit the trip to change it.`}
-              aria-label={`Who's eating: ${eatersSentence(travel)}`}
-            >
-              <SuitcaseIcon size={11} />
-              {eatersChip(travel.eaters)}
-            </span>
-          ) : (
-            <button
-              onClick={canEdit ? onCycleEaters : undefined}
-              disabled={!canEdit}
-              className={`inline-flex min-h-7 items-center rounded-full border border-[var(--color-line)] bg-[var(--color-paper)]/50 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--color-body)] ${
-                canEdit ? "hover:border-[var(--color-terra)] hover:text-[var(--color-terra)]" : ""
-              }`}
-              title="Who's eating (tap to change)"
-              aria-label={`Who's eating: ${EATERS_SHORT[meal.eaters]}. Tap to change.`}
-            >
-              {EATERS_SHORT[meal.eaters]}
-            </button>
-          )}
-          {canEdit && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenu((v) => !v);
-              }}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-faint)] hover:bg-[var(--color-paper-2)] hover:text-[var(--color-ink)]"
-              aria-label={`Options for ${recipe?.title ?? "meal"}`}
-              aria-expanded={menu}
-            >
-              ⋯
-            </button>
-          )}
-        </span>
-      </span>
-      {menu && (
-        <>
-          <span className="fixed inset-0 z-20" onClick={() => setMenu(false)} aria-hidden />
-          <span className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] text-sm shadow-lg" role="menu">
-            <button role="menuitem" onClick={() => { setMenu(false); onNote(); }} className="block min-h-11 w-full px-4 text-left hover:bg-[var(--color-paper)]/60">
-              {meal.note ? "Edit note" : "Add a note for the cook"}
-            </button>
-            {!cooked && meal.leftover_of === null && meal.recipe_id !== null && (
-              <button role="menuitem" onClick={() => { setMenu(false); onPickAnother(); }} className="block min-h-11 w-full px-4 text-left hover:bg-[var(--color-paper)]/60">
-                <Die size={12} className="mr-1.5 inline-block align-[-1px] text-[var(--color-terra)]" />Pick another
-              </button>
-            )}
-            {meal.recipe_id !== null && (
-              <Link role="menuitem" href={recipeHref} className="flex min-h-11 w-full items-center px-4 text-left hover:bg-[var(--color-paper)]/60">
-                Open recipe
-              </Link>
-            )}
-            <button role="menuitem" onClick={() => { setMenu(false); onRemove(); }} className="block min-h-11 w-full px-4 text-left text-[var(--color-terra-dark)] hover:bg-[var(--color-paper)]/60">
-              Remove from plan
-            </button>
-          </span>
-        </>
-      )}
-    </span>
-  );
-}
-
-function NoteSheet({ meal, title, onClose, onSave }: { meal: PlannedMeal; title: string; onClose: () => void; onSave: (note: string | null) => Promise<void> }) {
-  const [text, setText] = useState(meal.note ?? "");
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--color-ink)]/40 sm:items-center" onClick={onClose} role="presentation">
-      <div role="dialog" aria-modal="true" aria-labelledby="note-title" onClick={(e) => e.stopPropagation()} className="animate-slide-up w-full max-w-lg rounded-t-3xl bg-[var(--color-card)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
-        <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--color-muted)]">Note for the cook</div>
-        <h2 id="note-title" className="font-display mt-1 text-xl text-[var(--color-ink)]">{title}</h2>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={240}
-          placeholder="e.g. Use the frozen salmon · Less chilli for Lydia · Johnny home late, keep a plate"
-          className="mt-3 min-h-[5.5rem] w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-paper)]/40 px-4 py-3 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-faint)] focus:border-[var(--color-terra)] focus:outline-none"
-          aria-label="Note"
-        />
-        <p className="mt-1 text-[10px] text-[var(--color-faint)]">Shows on the Kitchen card for that meal.</p>
-        <div className="mt-4 flex items-center justify-end gap-2">
-          {meal.note && (
-            <button type="button" disabled={busy} onClick={async () => { setBusy(true); await onSave(null); }} className="mr-auto inline-flex min-h-11 items-center text-[11px] uppercase tracking-[0.18em] text-[var(--color-terra-dark)]">
-              Clear note
-            </button>
-          )}
-          <button type="button" onClick={onClose} className="inline-flex min-h-11 items-center rounded-full border border-[var(--color-line)] px-4 text-[11px] uppercase tracking-[0.18em] text-[var(--color-muted)]">
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={async () => { setBusy(true); await onSave(text.trim() ? text.trim() : null); }}
-            className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-ink)] px-5 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--color-cream)] hover:bg-[var(--color-terra)] disabled:opacity-50"
-          >
-            {busy ? "Saving…" : "Save note"}
-          </button>
-        </div>
+        <button onClick={onOpen} disabled={pending} className="icon-btn -mr-1 !w-10 text-faint hover:bg-page hover:text-ink" aria-label={`Note, who eats and more for ${title}`}>
+          <DotsIcon size={20} />
+        </button>
       </div>
+      {meal.note && (
+        <button onClick={onOpen} className="mb-1 mt-0.5 block w-full" aria-label={`Edit the note for ${title}: ${meal.note}`}>
+          <CookNote text={meal.note} reader="planner" />
+        </button>
+      )}
     </div>
   );
 }

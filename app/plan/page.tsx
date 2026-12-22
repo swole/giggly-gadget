@@ -1,7 +1,10 @@
+import { redirect } from "next/navigation";
 import { WeekPlanner } from "@/components/plan/WeekPlanner";
-import { getLunchLocationsBetween, getPlannedMealsForWeek, getTripsOverlapping, listPlannerRecipes, lunchLocationsReady, tripsReady } from "@/lib/plan/queries";
+import { getLunchLocationsBetween, getPlannedMealsForWeek, getTripsOverlapping, lunchLocationsReady, tripsReady } from "@/lib/plan/queries";
+import { listLibrary } from "@/lib/library/queries";
+import { getRole } from "@/lib/role.server";
 import { analyseRecipes } from "@/lib/plan/analysis";
-import { addDays, currentWeekMonday, isoDow, isValidYmd, todayInTz, weekMondayOf } from "@/lib/week";
+import { addDays, currentWeekMonday, isoDow, isValidYmd, serverNow, todayInTz, weekMondayOf } from "@/lib/week";
 
 export const dynamic = "force-dynamic";
 
@@ -11,15 +14,16 @@ export default async function PlanPage({
   searchParams: Promise<{ week?: string }>;
 }) {
   const { week } = await searchParams;
+  // Shallaine's version of the week is its own page: old links and bookmarks land there.
+  if ((await getRole()) === "helper") redirect(isValidYmd(week) ? `/week?week=${week}` : "/week");
   // Planning happens on weekends for the week ahead: from Friday (isoDow ≥ 4, Mon=0)
   // the default week pivots forward, same rule as the grocery page's shop banner.
-  // An explicit ?week always wins; the planner shows a one-line way back.
+  // An explicit ?week always wins.
   const today = todayInTz();
-  const autoForward = !isValidYmd(week) && isoDow(today) >= 4;
-  const weekOf = isValidYmd(week) ? weekMondayOf(week) : autoForward ? addDays(currentWeekMonday(), 7) : currentWeekMonday();
+  const weekOf = isValidYmd(week) ? weekMondayOf(week) : isoDow(today) >= 4 ? addDays(currentWeekMonday(), 7) : currentWeekMonday();
   const [meals, recipes, analysis, lunch, lunchReady, trips, travelReady] = await Promise.all([
     getPlannedMealsForWeek(weekOf),
-    listPlannerRecipes(),
+    listLibrary(today),
     analyseRecipes(null), // all recipes: the picker can add any of them, chips must know them all
     getLunchLocationsBetween(weekOf, addDays(weekOf, 6)),
     lunchLocationsReady(),
@@ -39,7 +43,7 @@ export default async function PlanPage({
       recipes={recipes}
       classByRecipe={analysis.classByRecipe}
       proteinByRecipe={analysis.proteinByRecipe}
-      autoForward={autoForward}
+      fetchedAt={serverNow()}
     />
   );
 }

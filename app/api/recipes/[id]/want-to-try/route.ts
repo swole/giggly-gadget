@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { notionClient } from "@/lib/notion";
 import { plannerGate } from "@/lib/role.server";
+import { bustRecipes } from "@/lib/cache-tags";
 
 export const runtime = "nodejs";
 
@@ -40,6 +41,7 @@ export async function POST(
   const notionErr =
     notionRes.status === "rejected" ? String(notionRes.reason) : null;
 
+  bustRecipes();
   if (supaErr || notionErr) {
     return NextResponse.json(
       { ok: false, supabase: supaErr, notion: notionErr },

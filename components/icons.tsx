@@ -1,7 +1,6 @@
-// The house icon family. One stroke weight (1.75), 24px grid, currentColor —
-// drawn to sit beside the Die (components/plan/Die.tsx), which started this set
-// when the ⚄ glyph rendered as a tofu box. Platform emoji rendered in Segoe's
-// palette and fought the warm palette everywhere; these inherit ink/terra/muted.
+// The house icon family. One stroke weight, 24px grid, currentColor, drawn to sit beside
+// the Die (components/plan/Die.tsx). No platform emoji in the interface: they bring
+// their own palette.
 
 type IconProps = { size?: number; className?: string };
 
@@ -13,7 +12,7 @@ function Svg({ size = 20, className, children }: IconProps & { children: React.R
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden
@@ -241,6 +240,44 @@ export function SwapIcon(p: IconProps) {
     <Svg {...p}>
       <path d="M4 8h13l-3.25-3.25M20 16H7l3.25 3.25" />
     </Svg>
+  );
+}
+
+const icon = (d: React.ReactNode) =>
+  function Icon(p: IconProps) {
+    return <Svg {...p}>{d}</Svg>;
+  };
+
+export const XIcon = icon(<path d="M6 6l12 12M18 6 6 18" />);
+export const SearchIcon = icon(<><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></>);
+export const SlidersIcon = icon(<><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.75" /><circle cx="8" cy="17" r="2.75" /></>);
+export const PinIcon = icon(<><path d="M9 3.5h6l-.75 6.5 3.25 3.5H6.5l3.25-3.5z" /><path d="M12 13.5V21" /></>);
+export const ClockIcon = icon(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5.25l3.5 2" /></>);
+export const HeartIcon = icon(<path d="M12 20S3.75 15 3.75 9.25A4.5 4.5 0 0 1 12 6.75a4.5 4.5 0 0 1 8.25 2.5C20.25 15 12 20 12 20z" />);
+export const ChevronRightIcon = icon(<path d="m9 5 7 7-7 7" />);
+export const ChevronLeftIcon = icon(<path d="m15 5-7 7 7 7" />);
+export const ChevronDownIcon = icon(<path d="m5 9 7 7 7-7" />);
+export const CheckIcon = icon(<path d="m4.5 12.5 5 5 10-11" />);
+export const DotsIcon = icon(<><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" /></>);
+export const NoteIcon = icon(<><path d="M4 5.5h16v11h-8l-4.5 4v-4H4z" /><path d="M8 9.5h8M8 12.75h5" /></>);
+export const EyeIcon = icon(<><path d="M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12z" /><circle cx="12" cy="12" r="2.75" /></>);
+export const ShareIcon = icon(<><path d="M12 15V3.5M7.75 7.5 12 3.25l4.25 4.25" /><path d="M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5" /></>);
+export const TrashIcon = icon(<><path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l.9 13.5h9.2l.9-13.5" /><path d="M10.25 10.5v6M13.75 10.5v6" /></>);
+export const PlayIcon = icon(<path d="M7.5 4.75v14.5L19 12z" fill="currentColor" />);
+export const UndoIcon = icon(<><path d="M8.5 4.5 4 9l4.5 4.5" /><path d="M4 9h9.5a5.5 5.5 0 0 1 0 11H9" /></>);
+export const LinkIcon = icon(<><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5" /><path d="M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" /></>);
+export const CopyIcon = icon(<><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" /><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" /></>);
+export const PrinterIcon = icon(<><path d="M7 8.5V3.5h10v5M7 17H4.5v-6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2V17H17" /><path d="M7 14h10v6.5H7z" /></>);
+export const CardsIcon = icon(<><rect x="3" y="6" width="18" height="12.5" rx="2.5" /><path d="M3 10.5h18M7 15h4" /></>);
+
+/** A star that can be full, half or empty. */
+export function StarIcon({ size = 20, fill = 1, className }: IconProps & { fill?: 0 | 0.5 | 1 }) {
+  const d = "m12 3 2.75 5.75 6.25.85-4.55 4.4 1.1 6.25L12 17.25 6.45 20.25l1.1-6.25L3 9.6l6.25-.85z";
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className={className} strokeLinejoin="round">
+      <path d={d} fill={fill === 1 ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" />
+      {fill === 0.5 && <path d="M12 3 9.25 8.75 3 9.6 7.55 14l-1.1 6.25L12 17.25z" fill="currentColor" />}
+    </svg>
   );
 }
 

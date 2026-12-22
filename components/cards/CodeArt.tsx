@@ -82,5 +82,5 @@ export function Barcode({ value, height = 90, className }: { value: string; heig
 const FALLBACK_CLASS = "rounded-xl border border-dashed border-black/20 px-4 py-6 text-center text-xs text-black/60";
 
 function CodeFallback({ label }: { label: string }) {
-  return <div className={FALLBACK_CLASS}>Could not draw a {label} for this value — read the number out instead.</div>;
+  return <div className={FALLBACK_CLASS}>Could not draw a {label} for this value. Read the number out instead.</div>;
 }

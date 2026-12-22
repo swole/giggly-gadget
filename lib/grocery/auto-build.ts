@@ -5,12 +5,15 @@
 
 import { after } from "next/server";
 import { buildWeekGroceries } from "./build";
+import { bustPlan } from "@/lib/cache-tags";
 
 const inflight = new Map<string, Promise<unknown>>();
 
+/** Every plan write calls this, so it also clears the cached plan history the times-planned counts read. */
 export function scheduleGroceryRebuild(...weeks: Array<string | null | undefined>) {
   const uniq = Array.from(new Set(weeks.filter((w): w is string => !!w)));
   if (uniq.length === 0) return;
+  bustPlan();
   after(async () => {
     for (const w of uniq) await rebuildWeek(w);
   });

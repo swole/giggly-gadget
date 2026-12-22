@@ -15,7 +15,13 @@ import { CATEGORY_LABEL, CATEGORY_ORDER } from "@/lib/grocery/labels";
 import { SHOP_LABEL, SHOP_ORDER, type Shop } from "@/lib/grocery/shop";
 import { isPlanner, ROLE_LABEL } from "@/lib/role";
 import { useRole } from "@/components/role/RoleProvider";
-import { BasketIcon, CategoryIcon, CoinsIcon, ShopIcon, SwapIcon } from "@/components/icons";
+import { CardsIcon, CategoryIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CoinsIcon, DotsIcon, JarIcon, PlusIcon, ShopIcon, SwapIcon, TrashIcon, UndoIcon } from "@/components/icons";
+import { PageHead } from "@/components/ui/PageHead";
+import { Segmented } from "@/components/ui/Segmented";
+import { Sheet } from "@/components/ui/Sheet";
+import { Toast, useToast } from "@/components/ui/Toast";
+import { useStale } from "@/components/ui/useStale";
+import { EmptyState, Yolk } from "@/components/ui/Yolk";
 import { formatSgd } from "@/lib/money";
 import { freshSeafoodHint } from "@/lib/grocery/fresh";
 import { totalsByShop } from "@/lib/spend/summary";
@@ -53,7 +59,7 @@ type BuildInfo = {
   recipes_without_ingredients: string[];
 };
 
-const DONE_LINES = ["Basket full. Nicely done.", "That's the week bought.", "All in — kitchen's stocked."];
+const DONE_LINES = ["Basket full. Nicely done.", "That’s the week bought.", "All in. The kitchen is stocked."];
 
 /** From Friday on, the current week's list carries a pointer to next week's shop. */
 export type NextShop = { week: string; meals: number; items: number } | null;
@@ -63,9 +69,11 @@ export function GroceryList({
   week,
   nextShop = null,
   spend,
+  fetchedAt,
 }: {
   initial: GroceryRow[];
   week: string;
+  fetchedAt: number;
   nextShop?: NextShop;
   /** What this week's shop cost so far, plus whether migration 0008 has run. */
   spend: SpendState;
@@ -78,9 +86,9 @@ export function GroceryList({
   const [adding, setAdding] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
-  const [buildInfo, setBuildInfo] = useState<BuildInfo | null>(null);
-  const [buildError, setBuildError] = useState<string | null>(null);
-  const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [more, setMore] = useState(false);
+  const [menuFor, setMenuFor] = useState<GroceryRow | null>(null);
+  const { toast, show } = useToast(9000);
   const [subFor, setSubFor] = useState<GroceryRow | null>(null);
   const [live, setLive] = useState<"connecting" | "live" | "reconnecting">("connecting");
   const [justTicked, setJustTicked] = useState<number | null>(null);
@@ -89,7 +97,6 @@ export function GroceryList({
   const money = useExpenses(spend);
   const [spendSheet, setSpendSheet] = useState<SpendShop | null>(null);
   const shopTotals = useMemo(() => totalsByShop(money.expenses), [money.expenses]);
-  const spentAnything = money.expenses.length > 0;
 
   async function refetch() {
     try {
@@ -97,6 +104,8 @@ export function GroceryList({
       if (data) setRows(data as GroceryRow[]);
     } catch {}
   }
+
+  useStale(fetchedAt, () => void refetch());
 
   useEffect(() => {
     const supa = supabaseBrowser();
@@ -160,7 +169,7 @@ export function GroceryList({
       return CATEGORY_ORDER.filter((c) => buckets[c]?.length).map((c) => ({
         key: c,
         title: CATEGORY_LABEL[c] ?? c,
-        icon: <CategoryIcon category={c} size={19} />,
+        icon: <CategoryIcon category={c} size={24} />,
         sections: [{ key: c, title: null as string | null, rows: buckets[c].sort(sortRows) }],
       }));
     }
@@ -173,7 +182,7 @@ export function GroceryList({
     return SHOP_ORDER.filter((s) => byShop[s]).map((s) => ({
       key: s,
       title: SHOP_LABEL[s],
-      icon: <ShopIcon shop={s} size={19} />,
+      icon: <ShopIcon shop={s} size={24} />,
       sections: CATEGORY_ORDER.filter((c) => byShop[s][c]?.length).map((c) => ({
         key: c,
         title: CATEGORY_LABEL[c] ?? c,
@@ -243,7 +252,7 @@ export function GroceryList({
       });
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
-        setAddError(j.error ?? `Could not add (${res.status})`);
+        setAddError(j.error ?? "Could not add it. Try again.");
         return;
       }
       const j = (await res.json()) as { row: GroceryRow };
@@ -252,14 +261,12 @@ export function GroceryList({
       );
       setAdding("");
     } catch {
-      setAddError("No connection — try again.");
+      setAddError("No connection. Try again.");
     }
   }
 
   async function build() {
     setBuilding(true);
-    setBuildInfo(null);
-    setBuildError(null);
     try {
       const res = await fetch("/api/grocery/build", {
         method: "POST",
@@ -268,288 +275,220 @@ export function GroceryList({
       });
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
-        setBuildError(j.error ?? `Build failed (${res.status})`);
+        show({ text: j.error ?? "Could not rebuild the list. Try again." });
       } else {
-        setBuildInfo((await res.json()) as BuildInfo);
+        const info = (await res.json()) as BuildInfo;
         await refetch(); // Realtime delivers the rows; refetch anyway in case the socket was asleep.
+        setMore(false);
+        const gaps = info.recipes_without_ingredients;
+        show({
+          text:
+            gaps.length > 0
+              ? `Rebuilt. Add these by hand, they have no ingredients: ${gaps.join(", ")}`
+              : info.inserted + info.updated + info.deleted === 0
+                ? "The list already matches the plan"
+                : `Rebuilt: ${info.inserted} new, ${info.updated} changed, ${info.deleted} gone`,
+        });
       }
     } catch {
-      setBuildError("No connection — try again.");
+      show({ text: "No connection. Try again." });
     } finally {
       setBuilding(false);
     }
   }
 
   async function clearAll() {
-    if (!confirm(`Clear all ${rows.length} items for ${formatWeekRange(week)}? The list rebuilds itself from the plan on the next change.`)) return;
+    setMore(false);
     try {
       const res = await fetch("/api/grocery/clear", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ week_of: week }),
       });
-      if (res.ok) setRows([]);
-    } catch {}
+      if (!res.ok) throw new Error();
+      setRows([]);
+      show({ text: "List cleared" });
+    } catch {
+      show({ text: "Could not clear the list. Try again." });
+    }
   }
 
-  const navBtn =
-    "inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-card)] text-[var(--color-muted)] shadow-[0_1px_3px_-1px_rgba(85,55,25,0.25)] transition-colors hover:border-[var(--color-terra)] hover:text-[var(--color-terra)]";
+  const ahead = week > currentWeekMonday();
+  const spent = (["wet_market", "supermarket", "other"] as const)
+    .filter((k) => shopTotals[k].cents > 0)
+    .map((k) => `${k === "other" ? "Other" : SHOP_LABEL[k]} ${formatSgd(shopTotals[k].cents)}`)
+    .join(", ");
+  const owed = money.owed.cents > 0 ? (role === "helper" ? `You are owed ${formatSgd(money.owed.cents)}.` : `You owe ${ROLE_LABEL.helper} ${formatSgd(money.owed.cents)}.`) : null;
 
   return (
-    <main className="relative z-10 mx-auto max-w-2xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10" onClick={() => setMenuFor(null)}>
-      <header className="border-b border-[var(--color-line)] pb-5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] uppercase tracking-[0.28em] text-[var(--color-muted)]">
-            {/* The live dot is plumbing — planners see it; the helper only needs to know when it's NOT live. */}
-            Grocery <span className="ml-2 text-[var(--color-faint)]">{live === "reconnecting" ? "○ reconnecting" : live === "live" && canBuild ? "● live" : ""}</span>
-          </span>
-          <nav className="flex items-center gap-1 text-[12px] uppercase tracking-[0.06em]" aria-label="Week">
-            <Link href={`/grocery?week=${addDays(week, -7)}`} className={navBtn} aria-label="Previous week">
-              ←
-            </Link>
-            <span className="px-1 text-[var(--color-muted)]">{formatWeekRange(week)}</span>
-            <Link href={`/grocery?week=${addDays(week, 7)}`} className={navBtn} aria-label="Next week">
-              →
-            </Link>
-          </nav>
-        </div>
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <h1 className="font-display-italic text-4xl leading-none text-[var(--color-ink)]">Shopping list</h1>
-          <div className={`font-display text-3xl tabular-nums ${allBought ? "text-[var(--color-sage)]" : "text-[var(--color-terra)]"}`}>
-            {checkedCount}
-            <span className="text-[var(--color-faint)]">/{totalCount}</span>
-          </div>
-        </div>
-        {totalCount > 0 && (
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-paper-2)]" role="progressbar" aria-valuemin={0} aria-valuemax={totalCount} aria-valuenow={checkedCount}>
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${allBought ? "bg-[var(--color-sage)]" : "bg-[var(--color-terra)]"}`}
-              style={{ width: `${Math.round((checkedCount / totalCount) * 100)}%` }}
-            />
-          </div>
-        )}
-        {allBought && (
-          <div className="animate-slide-up mt-3 flex items-center gap-3 rounded-2xl bg-[var(--color-sage)]/12 px-4 py-3 text-sm text-[var(--color-sage)]">
-            <BasketIcon size={26} className="shrink-0" />
-            <span><span className="font-medium">{doneLine}</span>{!showStaples && stapleCount > 0 ? ` Staples are hidden — tap “Show pantry staples” if you need to check those too.` : ""}</span>
-          </div>
-        )}
-        {money.ready && (spentAnything || money.owed.cents > 0) && (
-          <p className="mt-2 text-xs text-[var(--color-muted)]">
-            {[
-              shopTotals.wet_market.cents > 0 ? `Wet market ${formatSgd(shopTotals.wet_market.cents)}` : null,
-              shopTotals.supermarket.cents > 0 ? `supermarket ${formatSgd(shopTotals.supermarket.cents)}` : null,
-              shopTotals.other.cents > 0 ? `other ${formatSgd(shopTotals.other.cents)}` : null,
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            {money.owed.cents > 0 && (
-              <span className="text-[var(--color-terra-dark)]">
-                {spentAnything ? ". " : ""}
-                {role === "helper" ? `You are owed ${formatSgd(money.owed.cents)}.` : `Owed to Shallaine ${formatSgd(money.owed.cents)}.`}
-              </span>
-            )}
-          </p>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Link
-            href="/cards"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--color-terra)]/45 bg-[var(--color-terra)]/8 px-3 text-[10px] uppercase tracking-[0.16em] text-[var(--color-terra-dark)] hover:bg-[var(--color-terra)]/15"
-          >
-            <span aria-hidden>▣</span> Cards
+    <main>
+      <PageHead
+        title="Shopping"
+        sub={live === "reconnecting" ? "Reconnecting" : totalCount === 0 ? "Nothing on the list yet." : allBought ? "All bought." : `${checkedCount} of ${totalCount} bought`}
+        aside={
+          <Link href="/cards" className="icon-btn btn-glass" aria-label="Loyalty cards">
+            <CardsIcon size={22} />
           </Link>
-          {canBuild && money.ready && (
-            <Link
-              href={`/spend?week=${week}`}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--color-terra)]/45 bg-[var(--color-terra)]/8 px-3 text-[10px] uppercase tracking-[0.16em] text-[var(--color-terra-dark)] hover:bg-[var(--color-terra)]/15"
-            >
-              <CoinsIcon size={13} /> Spend
+        }
+      >
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-between rounded-[var(--radius-btn)] bg-white/16">
+            <Link href={`/grocery?week=${addDays(week, -7)}`} className="icon-btn hover:bg-white/15" aria-label="Week before">
+              <ChevronLeftIcon size={22} />
             </Link>
-          )}
-          <div className="flex overflow-hidden rounded-full border border-[var(--color-line)] text-[11px] uppercase tracking-[0.08em]">
-            {(["shop", "aisle"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                aria-pressed={view === v}
-                className={`min-h-9 px-3 ${view === v ? "bg-[var(--color-terra)] text-[var(--color-cream)]" : "text-[var(--color-muted)]"}`}
-              >
-                {v === "shop" ? "By shop" : "By aisle"}
-              </button>
-            ))}
-          </div>
-          {stapleCount > 0 && (
-            <button
-              onClick={() => setShowStaples((v) => !v)}
-              aria-pressed={showStaples}
-              className="btn-quiet min-h-9 px-3 text-[11px] uppercase tracking-[0.08em]"
-            >
-              {showStaples ? "Hide" : "Show"} pantry staples ({stapleCount})
-            </button>
-          )}
-          {canBuild && (
-            <button
-              onClick={build}
-              disabled={building}
-              title="The list follows the plan by itself; this forces a refresh."
-              className="min-h-9 rounded-full border border-[var(--color-line)] px-3 text-[11px] uppercase tracking-[0.08em] text-[var(--color-muted)] hover:text-[var(--color-terra)] disabled:opacity-60"
-            >
-              {building ? "Rebuilding…" : "Rebuild from plan"}
-            </button>
-          )}
-          {canBuild && rows.length > 0 && (
-            <button
-              onClick={clearAll}
-              className="btn-quiet ml-auto min-h-9 px-3 text-[11px] uppercase tracking-[0.08em] text-[var(--color-terra-dark)]"
-            >
-              Clear all
-            </button>
-          )}
-        </div>
-
-        {buildError && <div className="mt-3 rounded-xl border border-[var(--color-terra)]/40 bg-[var(--color-terra)]/10 px-3 py-2 text-xs text-[var(--color-terra-dark)]">{buildError}</div>}
-        {buildInfo && (
-          <div className="mt-3 rounded-xl border border-[var(--color-sage)]/40 bg-[var(--color-sage)]/10 px-3 py-2 text-xs text-[var(--color-ink)]">
-            Synced with {buildInfo.meals} planned meals: {buildInfo.inserted} new · {buildInfo.updated} updated · {buildInfo.deleted} removed
-            {buildInfo.kept_manual > 0 && ` · ${buildInfo.kept_manual} manual kept`}
-            {buildInfo.staples > 0 && ` · ${buildInfo.staples} staples hidden`}
-            {buildInfo.recipes_without_ingredients.length > 0 && (
-              <div className="mt-1 text-[var(--color-terra-dark)]">
-                No parsed ingredients for: {buildInfo.recipes_without_ingredients.join(", ")} — add those by hand.
-              </div>
-            )}
-          </div>
-        )}
-      </header>
-
-      {/* Saturday shop: from Friday the current week points at next week's list. */}
-      {nextShop && nextShop.meals > 0 && (
-        <Link
-          href={`/grocery?week=${nextShop.week}`}
-          className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--color-terra)]/50 bg-[var(--color-terra)]/5 px-4 py-3 text-sm text-[var(--color-ink)] hover:bg-[var(--color-terra)]/10"
-        >
-          <span>
-            <span className="font-medium">Shopping for next week?</span>{" "}
-            {nextShop.items > 0
-              ? `The list is ready — ${nextShop.items} item${nextShop.items === 1 ? "" : "s"} for ${nextShop.meals} meal${nextShop.meals === 1 ? "" : "s"}.`
-              : `${nextShop.meals} meal${nextShop.meals === 1 ? "" : "s"} planned — the list builds on the next plan change.`}
-          </span>
-          <span className="btn-quiet shrink-0 px-3 py-1.5 text-[12px] uppercase tracking-[0.06em] text-[var(--color-terra-dark)]">Next week&rsquo;s list →</span>
-        </Link>
-      )}
-      {nextShop && nextShop.meals === 0 && (
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--color-line)] bg-[var(--color-paper)]/40 px-4 py-3 text-sm text-[var(--color-muted)]">
-          <span>
-            <span className="font-medium text-[var(--color-ink)]">Next week isn&rsquo;t planned yet.</span>{" "}
-            {canBuild ? "Plan it and the shopping list writes itself." : "Johnny or Lydia will plan it — the list follows."}
-          </span>
-          {canBuild && (
-            <Link href={`/plan?week=${nextShop.week}`} className="btn-quiet shrink-0 px-3 py-1.5 text-[12px] uppercase tracking-[0.06em] text-[var(--color-terra-dark)]">
-              Plan it →
+            <span className="truncate text-[15px] font-semibold tabular-nums">{formatWeekRange(week)}</span>
+            <Link href={`/grocery?week=${addDays(week, 7)}`} className="icon-btn hover:bg-white/15" aria-label="Week after">
+              <ChevronRightIcon size={22} />
             </Link>
-          )}
-        </div>
-      )}
-      {week > currentWeekMonday() && (
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[var(--color-mustard)]/12 px-4 py-2.5 text-xs text-[var(--color-ink)]">
-          <span>
-            <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-terra-dark)]">Shopping ahead</span>
-            Buying for the week of {formatWeekRange(week)}.
-          </span>
-          <Link href="/grocery" className="btn-quiet shrink-0 px-3 py-1 text-[11px] uppercase tracking-[0.08em]">
-            This week ←
-          </Link>
-        </div>
-      )}
-
-      <form onSubmit={addManual} className="mt-4">
-        <div className="flex gap-2">
-          <input
-            value={adding}
-            onChange={(e) => setAdding(e.target.value)}
-            placeholder="Add an item… (kitchen towel, lemons)"
-            aria-label="Add an item"
-            className="min-w-0 flex-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] px-4 py-2.5 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-faint)] focus:border-[var(--color-terra)] focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={!adding.trim()}
-            className="min-h-11 rounded-xl border border-[var(--color-line)] px-4 text-[12px] uppercase tracking-[0.06em] text-[var(--color-ink)] hover:border-[var(--color-terra)] hover:text-[var(--color-terra)] disabled:opacity-50"
-          >
-            Add
+          </div>
+          <button onClick={() => setMore(true)} className="icon-btn btn-glass" aria-label="More for this list">
+            <DotsIcon size={22} />
           </button>
         </div>
-        {addError && <p className="mt-1 text-xs text-[var(--color-terra-dark)]">{addError}</p>}
-      </form>
+        {totalCount > 0 && (
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-label="Bought" aria-valuemin={0} aria-valuemax={totalCount} aria-valuenow={checkedCount}>
+            <div className="h-full rounded-full bg-yolk transition-[width] duration-500" style={{ width: `${(checkedCount / totalCount) * 100}%` }} />
+          </div>
+        )}
+      </PageHead>
 
-      {groups.length === 0 ? (
-        <div className="mt-20 text-center text-[var(--color-muted)]">
-          <BasketIcon size={34} className="mx-auto text-[var(--color-faint)]" />
-          <p className="font-display-italic mt-2 text-2xl text-[var(--color-body)]">Nothing on the list yet.</p>
-          <p className="mt-2 text-xs text-[var(--color-faint)]">
-            {canBuild ? "Plan the week and the list writes itself. Or add items by hand above." : "The list fills in once Johnny or Lydia plan the week. You can add items by hand above."}
+      <div className="mx-auto max-w-3xl px-3 pt-1 sm:px-6">
+        {allBought && (
+          <div className="animate-slide-up mb-3 flex items-center gap-3 rounded-2xl bg-leaf-tint px-4 py-2.5 text-leaf">
+            <Yolk mood="laugh" size={44} white={false} wobble="once" />
+            <span className="text-base font-semibold">{doneLine}</span>
+          </div>
+        )}
+        {money.ready && (spent || owed) && (
+          <p className="mb-3 flex items-start gap-2.5 px-1 text-[15px] text-body">
+            <CoinsIcon size={18} className="mt-0.5 shrink-0 text-muted" />
+            <span>
+              {spent && `${spent}. `}
+              {owed && <span className="font-semibold text-yolk-deep">{owed}</span>}
+            </span>
           </p>
-          {canBuild && (
-            <Link href={`/plan?week=${week}`} className="btn-ink mt-4 px-5 text-[12px] uppercase tracking-[0.06em]">
-              Open the plan →
+        )}
+
+        {/* Saturday shop: from Friday the current week points at next week's list. */}
+        {nextShop && (nextShop.meals > 0 || canBuild) && (
+          <Link href={nextShop.meals > 0 ? `/grocery?week=${nextShop.week}` : `/plan?week=${nextShop.week}`} className="card mb-3 flex items-center gap-3 p-3 pr-4">
+            <Yolk mood={nextShop.meals > 0 ? "happy" : "sleepy"} size={48} white={false} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold leading-tight text-ink">{nextShop.meals > 0 ? "Next week’s list" : "Next week has no plan yet"}</span>
+              <span className="text-sm text-muted">
+                {nextShop.meals === 0
+                  ? "Plan it and the list writes itself."
+                  : nextShop.items > 0
+                    ? `${nextShop.items} ${nextShop.items === 1 ? "item" : "items"} for ${nextShop.meals} ${nextShop.meals === 1 ? "dish" : "dishes"}`
+                    : `${nextShop.meals} ${nextShop.meals === 1 ? "dish" : "dishes"} planned, list on its way`}
+              </span>
+            </span>
+            <ChevronRightIcon size={20} className="text-brand" />
+          </Link>
+        )}
+        {ahead && (
+          <div className="mb-3 flex items-center gap-3 rounded-2xl bg-yolk-tint py-1.5 pl-4 pr-1.5 text-[15px] text-ink">
+            <span className="flex-1">This list is for a week ahead.</span>
+            <Link href="/grocery" className="btn btn-ghost">
+              This week
             </Link>
-          )}
-        </div>
-      ) : (
-        <div className="mt-6 space-y-10">
-          {groups.map((g) => {
-            const gTotal = g.sections.reduce((n, s) => n + s.rows.length, 0);
-            const gDone = g.sections.reduce((n, s) => n + s.rows.filter((r) => r.checked).length, 0);
-            return (
-              <section key={g.key}>
-                <h2 className="flex items-center gap-2 border-b border-[var(--color-line)] pb-2 font-display text-2xl text-[var(--color-ink)]">
-                  <span className="text-[var(--color-muted)]" aria-hidden>{g.icon}</span>
-                  {g.title}
-                  <span className={`ml-auto text-[12px] uppercase tracking-[0.06em] ${gDone === gTotal ? "text-[var(--color-sage)]" : "text-[var(--color-faint)]"}`}>
-                    {gDone === gTotal ? "✓ done" : `${gDone}/${gTotal}`}
-                  </span>
-                  {/* Money goes in where the trip ends: on the shop she just finished. */}
-                  {money.ready && view === "shop" && (g.key === "wet_market" || g.key === "supermarket") && (
-                    <MoneyChip
-                      shop={g.key}
-                      cents={shopTotals[g.key as SpendShop].cents}
-                      count={shopTotals[g.key as SpendShop].count}
-                      nudge={gDone === gTotal && shopTotals[g.key as SpendShop].count === 0}
-                      onClick={() => setSpendSheet(g.key as SpendShop)}
-                    />
-                  )}
-                </h2>
-                {g.sections.map((s) => (
-                  <div key={s.key} className="mt-3">
-                    {s.title && view === "shop" && (
-                      <h3 className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] text-[var(--color-muted)]">
-                        <CategoryIcon category={s.key} size={13} />
-                        {s.title}
-                      </h3>
-                    )}
-                    <ul className="mt-1">
-                      {s.rows.map((row) => (
-                        <GroceryRowItem
-                          key={row.id}
-                          row={row}
-                          justTicked={justTicked === row.id}
-                          onToggle={toggle}
-                          menuOpen={menuFor === row.id}
-                          onMenu={(open) => setMenuFor(open ? row.id : null)}
-                          canConfigure={canBuild}
-                          onStaple={(v) => setStaple(row, v)}
-                          onRemove={() => removeRow(row)}
-                          onSubstitute={() => { setMenuFor(null); setSubFor(row); }}
+          </div>
+        )}
+
+        <form onSubmit={addManual} className="relative">
+          <input value={adding} onChange={(e) => setAdding(e.target.value)} enterKeyHint="done" placeholder="Add an item" aria-label="Add an item" className="field h-12 pr-13" />
+          <button type="submit" disabled={!adding.trim()} className="icon-btn absolute right-0.5 top-0.5 text-brand disabled:text-faint" aria-label="Add to the list">
+            <PlusIcon size={24} />
+          </button>
+        </form>
+        {addError && <p className="mt-1.5 px-1 text-sm text-chilli">{addError}</p>}
+
+        {groups.length === 0 ? (
+          <EmptyState title="Nothing to buy yet.">
+            {canBuild ? "Plan the week and the list writes itself." : "The list fills in once Johnny or Lydia plan the week."}
+            {canBuild && (
+              <Link href={`/plan?week=${week}`} className="btn btn-primary mt-4">
+                Open the plan
+              </Link>
+            )}
+          </EmptyState>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {groups.map((g) => {
+              const all = g.sections.flatMap((x) => x.rows);
+              const left = all.filter((x) => !x.checked).length;
+              return (
+                <section key={g.key} className="card px-4 pb-2 pt-3" aria-label={g.title}>
+                  <div className="flex min-h-11 items-center gap-2.5">
+                    <span className="text-brand" aria-hidden>
+                      {g.icon}
+                    </span>
+                    <h2 className="font-display text-xl text-ink">{g.title}</h2>
+                    <span className={`text-sm tabular-nums ${left === 0 ? "font-semibold text-leaf" : "text-muted"}`}>{left === 0 ? "Done" : `${left} left`}</span>
+                    {/* Money goes in where the trip ends: on the shop she just finished. */}
+                    {money.ready && view === "shop" && (g.key === "wet_market" || g.key === "supermarket") && (
+                      <span className="ml-auto">
+                        <MoneyChip
+                          shop={g.key}
+                          cents={shopTotals[g.key as SpendShop].cents}
+                          count={shopTotals[g.key as SpendShop].count}
+                          nudge={left === 0 && shopTotals[g.key as SpendShop].count === 0}
+                          onClick={() => setSpendSheet(g.key as SpendShop)}
                         />
-                      ))}
-                    </ul>
+                      </span>
+                    )}
                   </div>
-                ))}
-              </section>
-            );
-          })}
-        </div>
+                  {g.sections.map((x) => (
+                    <div key={x.key} className="pb-1.5 pt-1">
+                      {x.title && g.sections.length > 1 && <h3 className="text-sm font-medium text-muted">{x.title}</h3>}
+                      <ul className="divide-y divide-line-soft">
+                        {x.rows.map((row) => (
+                          <GroceryRowItem key={row.id} row={row} justTicked={justTicked === row.id} onToggle={toggle} onMenu={() => setMenuFor(row)} />
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+        )}
+        {stapleCount > 0 && (
+          <button onClick={() => setShowStaples((v) => !v)} aria-pressed={showStaples} className="btn btn-ghost mt-4 w-full">
+            <JarIcon size={19} /> {showStaples ? "Hide the pantry staples" : `Show ${stapleCount} pantry staples`}
+          </button>
+        )}
+      </div>
+
+      <Toast toast={toast} onDone={() => show(null)} />
+
+      {more && (
+        <ListSheet
+          view={view}
+          onView={(v) => {
+            setView(v);
+            setMore(false);
+          }}
+          spendHref={canBuild && money.ready ? `/spend?week=${week}` : null}
+          onBuild={canBuild ? () => void build() : null}
+          building={building}
+          count={canBuild ? rows.length : 0}
+          onClear={() => void clearAll()}
+          onClose={() => setMore(false)}
+        />
+      )}
+      {menuFor && (
+        <ItemSheet
+          row={menuFor}
+          canConfigure={canBuild}
+          onSwap={() => {
+            setSubFor(menuFor);
+            setMenuFor(null);
+          }}
+          onStaple={(v) => void setStaple(menuFor, v)}
+          onRemove={() => void removeRow(menuFor)}
+          onClose={() => setMenuFor(null)}
+        />
       )}
       {subFor && (
         <SubstituteSheet
@@ -576,6 +515,100 @@ export function GroceryList({
   );
 }
 
+const SHEET_ROW = "flex min-h-14 w-full items-center gap-3.5 text-left text-base font-medium disabled:opacity-50";
+
+/** How the list is grouped, and the planners' housekeeping. */
+function ListSheet({
+  view,
+  onView,
+  spendHref,
+  onBuild,
+  building,
+  count,
+  onClear,
+  onClose,
+}: {
+  view: "shop" | "aisle";
+  onView: (v: "shop" | "aisle") => void;
+  spendHref: string | null;
+  onBuild: (() => void) | null;
+  building: boolean;
+  /** Items "Clear the list" would remove; 0 hides it. */
+  count: number;
+  onClear: () => void;
+  onClose: () => void;
+}) {
+  const [sure, setSure] = useState(false);
+  return (
+    <Sheet title="Shopping list" onClose={onClose}>
+      <h3 className="mb-2 text-sm font-semibold text-ink">Group by</h3>
+      <Segmented
+        label="Group by"
+        options={[
+          ["shop", "Shop"],
+          ["aisle", "Aisle"],
+        ]}
+        value={view}
+        onChange={onView}
+      />
+      <div className="mt-3 divide-y divide-line-soft text-ink">
+        {spendHref && (
+          <Link href={spendHref} className={SHEET_ROW}>
+            <CoinsIcon size={22} className="text-brand" /> What we spent
+          </Link>
+        )}
+        {onBuild && (
+          <button className={SHEET_ROW} disabled={building} onClick={onBuild}>
+            <UndoIcon size={22} className="text-brand" />
+            <span className="py-2">
+              <span className="block leading-tight">{building ? "Rebuilding" : "Rebuild from the plan"}</span>
+              <span className="block text-sm font-normal text-muted">It follows the plan by itself; use this if it looks wrong.</span>
+            </span>
+          </button>
+        )}
+        {count > 0 &&
+          (sure ? (
+            <div className="py-3">
+              <p className="text-[15px] text-body">Take all {count} items off? The list fills again the next time the plan changes.</p>
+              <div className="mt-3 flex gap-3">
+                <button className="btn btn-quiet flex-1" onClick={() => setSure(false)}>
+                  Keep them
+                </button>
+                <button className="btn btn-danger flex-1" onClick={onClear}>
+                  Clear the list
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className={`${SHEET_ROW} text-chilli`} onClick={() => setSure(true)}>
+              <TrashIcon size={22} /> Clear the list
+            </button>
+          ))}
+      </div>
+    </Sheet>
+  );
+}
+
+function ItemSheet({ row, canConfigure, onSwap, onStaple, onRemove, onClose }: { row: GroceryRow; canConfigure: boolean; onSwap: () => void; onStaple: (v: boolean) => void; onRemove: () => void; onClose: () => void }) {
+  return (
+    <Sheet title={<span className="first-letter:uppercase">{row.name}</span>} onClose={onClose}>
+      <div className="divide-y divide-line-soft text-ink">
+        <button className={SHEET_ROW} onClick={onSwap}>
+          <SwapIcon size={22} className="text-brand" /> No stock? Find a swap
+        </button>
+        {canConfigure && (
+          <button className={SHEET_ROW} onClick={() => onStaple(!row.staple)}>
+            <JarIcon size={22} className="text-brand" /> {row.staple ? "Not a pantry staple" : "Always in the pantry"}
+          </button>
+        )}
+        <button className={`${SHEET_ROW} text-chilli`} onClick={onRemove}>
+          <TrashIcon size={22} /> {row.source === "plan" ? "We have this, take it off" : "Take it off the list"}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 type SubOption = { name: string; why: string; qty_note: string | null };
 
 /** "Can't find it" — asks the kitchen brain for 2-3 stall-friendly swaps, one tap applies. */
@@ -598,7 +631,7 @@ function SubstituteSheet({ row, onClose, onApplied }: { row: GroceryRow; onClose
         if (!res.ok || !j.options) setError(j.error ?? `Failed (${res.status})`);
         else setOptions(j.options);
       } catch {
-        if (alive) setError("No connection — try again.");
+        if (alive) setError("No connection. Try again.");
       }
     })();
     return () => {
@@ -622,98 +655,47 @@ function SubstituteSheet({ row, onClose, onApplied }: { row: GroceryRow; onClose
       }
       onApplied(j.row);
     } catch {
-      setError("No connection — try again.");
+      setError("No connection. Try again.");
       setBusy(null);
     }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-[var(--color-ink)]/40 backdrop-blur-[2px] sm:items-center"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sub-title"
-    >
-      <div
-        className="animate-slide-up w-full max-w-md rounded-t-3xl bg-[var(--color-card)] px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-baseline justify-between">
-          <div>
-            <div className="text-[11px] uppercase tracking-[0.2em] text-[var(--color-muted)]">No stock?</div>
-            <h2 id="sub-title" className="font-display-italic mt-1 text-2xl text-[var(--color-ink)]">
-              Swap {row.substituted_for ?? row.name}
-            </h2>
-          </div>
-          <button onClick={onClose} className="btn-quiet px-3 py-1 text-[12px] uppercase tracking-[0.06em]">
-            Close
-          </button>
+    <Sheet title={`Swap ${row.substituted_for ?? row.name}`} sub="What works instead" onClose={onClose}>
+      {!options && !error && (
+        <div className="flex flex-col items-center gap-2 py-6 text-[15px] text-muted">
+          <Yolk mood="wow" size={72} white={false} wobble="loop" />
+          Thinking of what works instead
         </div>
-
-        {!options && !error && (
-          <div className="mt-6 flex items-center gap-3 pb-4 text-sm text-[var(--color-muted)]">
-            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-line)] border-t-[var(--color-terra)]" aria-hidden />
-            Thinking of what works instead…
-          </div>
-        )}
-        {error && <p className="mt-5 pb-3 text-sm text-[var(--color-terra-dark)]">{error}</p>}
-
-        {options && (
-          <ul className="mt-4 space-y-2">
+      )}
+      {error && <p className="py-3 text-[15px] text-chilli">{error}</p>}
+      {options && (
+        <>
+          <ul className="space-y-2.5">
             {options.map((o) => (
               <li key={o.name}>
                 <button
                   onClick={() => void apply(o.name)}
                   disabled={busy !== null}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-paper)]/40 px-4 py-3 text-left transition-all hover:border-[var(--color-terra)] active:scale-[0.99] disabled:opacity-60"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-page px-4 py-3 text-left transition-transform active:scale-[0.99] disabled:opacity-60"
                 >
-                  <span className="min-w-0">
-                    <span className="block font-display text-lg text-[var(--color-ink)]">{o.name}</span>
-                    <span className="block text-xs text-[var(--color-muted)]">
-                      {o.why}
-                      {o.qty_note ? ` · ${o.qty_note}` : ""}
-                    </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-semibold text-ink first-letter:uppercase">{o.name}</span>
+                    <span className="block text-sm text-muted">{[o.why, o.qty_note].filter(Boolean).join(". ")}</span>
                   </span>
-                  <span className="shrink-0 text-[11px] uppercase tracking-[0.08em] text-[var(--color-terra)]">
-                    {busy === o.name ? "…" : "Use this"}
-                  </span>
+                  <span className="shrink-0 text-[15px] font-semibold text-brand">{busy === o.name ? "Saving" : "Use"}</span>
                 </button>
               </li>
             ))}
           </ul>
-        )}
-        {options && (
-          <p className="mt-3 text-[11px] text-[var(--color-faint)]">
-            The list remembers the original, so next week goes back to {row.substituted_for ?? row.name}.
-          </p>
-        )}
-      </div>
-    </div>
+          <p className="mt-3 text-sm text-muted">Only this week. Next week goes back to {row.substituted_for ?? row.name}.</p>
+        </>
+      )}
+    </Sheet>
   );
 }
 
-function GroceryRowItem({
-  row,
-  justTicked,
-  onToggle,
-  menuOpen,
-  onMenu,
-  canConfigure,
-  onStaple,
-  onRemove,
-  onSubstitute,
-}: {
-  row: GroceryRow;
-  justTicked: boolean;
-  onToggle: (r: GroceryRow) => void;
-  menuOpen: boolean;
-  onMenu: (open: boolean) => void;
-  canConfigure: boolean;
-  onStaple: (v: boolean) => void;
-  onRemove: () => void;
-  onSubstitute: () => void;
-}) {
+function GroceryRowItem({ row, justTicked, onToggle, onMenu }: { row: GroceryRow; justTicked: boolean; onToggle: (r: GroceryRow) => void; onMenu: () => void }) {
   // Purchase-unit translation: whole vegetables, bunches, heads, full packs.
   // The exact recipe math survives as the sub-note.
   const d = displayGroceryRow({
@@ -723,86 +705,37 @@ function GroceryRowItem({
     unit: row.unit,
     category: row.category,
   });
-
+  const fresh = row.checked ? null : freshSeafoodHint(row.name, row.category);
+  const notes = [
+    row.substituted_for ? `instead of ${row.substituted_for}` : null,
+    d.note,
+    row.source === "manual" && row.added_by ? `added by ${row.added_by}` : null,
+    row.checked && row.checked_by ? `bought by ${row.checked_by}` : null,
+  ].filter(Boolean);
   return (
-    <li className="relative">
-      <div className="group flex w-full items-center gap-2 border-b border-[var(--color-line)]/60">
-        <button onClick={() => onToggle(row)} className="flex min-h-12 min-w-0 flex-1 items-start gap-3 py-2 text-left" aria-pressed={row.checked}>
-          <span
-            aria-hidden
-            className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
-              row.checked
-                ? `border-[var(--color-sage)] bg-[var(--color-sage)] text-[var(--color-cream)] ${justTicked ? "animate-tick-in" : ""}`
-                : "border-[var(--color-line)] text-transparent group-hover:border-[var(--color-terra)]"
-            }`}
-          >
-            ✓
-          </span>
-          {/* Fixed qty gutter: right-aligned figures, shared left edge for every name. */}
-          <span className={`w-[4.75rem] shrink-0 pt-px text-right leading-snug ${row.checked ? "text-[var(--color-faint)]" : ""}`}>
-            <span className={`font-semibold tabular-nums ${row.checked ? "" : "text-[var(--color-ink)]"}`}>{d.qty}</span>
-            {d.unit && <span className={`text-[13px] ${row.checked ? "" : "text-[var(--color-muted)]"}`}> {d.unit}</span>}
-          </span>
-          <span className={`min-w-0 flex-1 leading-snug ${row.checked ? "text-[var(--color-faint)] line-through" : "text-[var(--color-ink)]"}`}>
-            <span>{d.name}</span>
-            {row.substituted_for && (
-              <span className="ml-2 text-[11px] text-[var(--color-terra-dark)]">for {row.substituted_for}</span>
-            )}
-            {row.staple && (
-              <span className="ml-2 text-[11px] uppercase tracking-[0.1em] text-[var(--color-faint)]">staple</span>
-            )}
-            {row.source === "manual" && (
-              <span className="ml-2 text-[11px] text-[var(--color-faint)]">
-                {row.added_by ? `added by ${row.added_by}` : "added"}
-              </span>
-            )}
-            {row.recipe_ids.length > 1 && (
-              <span className="ml-2 text-[11px] text-[var(--color-faint)]">× {row.recipe_ids.length} recipes</span>
-            )}
-            {row.checked && row.checked_by && (
-              <span className="ml-2 text-[11px] text-[var(--color-faint)]">· {row.checked_by}</span>
-            )}
-            {d.note && <span className="block text-[11px] leading-tight text-[var(--color-faint)]">{d.note}</span>}
-            {!row.checked && freshSeafoodHint(row.name, row.category) && (
-              <span className="block text-[11px] leading-tight text-[var(--color-terra-dark)]">{freshSeafoodHint(row.name, row.category)}</span>
-            )}
-          </span>
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onMenu(!menuOpen);
-          }}
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg text-[var(--color-faint)] hover:text-[var(--color-terra)]"
-          aria-label={`More options for ${row.name}`}
-          aria-expanded={menuOpen}
+    <li className="flex items-center">
+      <button onClick={() => onToggle(row)} className="flex min-h-13 min-w-0 flex-1 items-center gap-3 py-1.5 text-left" aria-pressed={row.checked}>
+        <span
+          aria-hidden
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[0.6rem] transition-colors ${
+            row.checked ? `bg-leaf text-white ${justTicked ? "animate-tick-in" : ""}` : "text-transparent shadow-[inset_0_0_0_2px_#8ea2de]"
+          }`}
         >
-          ⋯
-        </button>
-      </div>
-      {menuOpen && (
-        <div
-          className="absolute right-0 top-full z-20 mt-1 w-52 overflow-hidden rounded-xl border border-[var(--color-line)] bg-[var(--color-card)] text-sm shadow-lg"
-          onClick={(e) => e.stopPropagation()}
-          role="menu"
-        >
-          <button role="menuitem" onClick={onSubstitute} className="flex min-h-11 w-full items-center gap-2 px-4 text-left hover:bg-[var(--color-paper)]/60">
-            <SwapIcon size={14} className="shrink-0 text-[var(--color-terra)]" />No stock? Get a swap
-          </button>
-          {canConfigure && (
-            <button role="menuitem" onClick={() => onStaple(!row.staple)} className="block min-h-11 w-full px-4 text-left hover:bg-[var(--color-paper)]/60">
-              {row.staple ? "Not a staple" : "Mark as pantry staple"}
-            </button>
-          )}
-          <button
-            role="menuitem"
-            onClick={onRemove}
-            className="block min-h-11 w-full px-4 text-left text-[var(--color-terra-dark)] hover:bg-[var(--color-paper)]/60"
-          >
-            {row.source === "plan" ? "Remove — we have this" : "Remove from list"}
-          </button>
-        </div>
-      )}
+          <CheckIcon size={18} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block text-base leading-snug first-letter:uppercase ${row.checked ? "text-faint line-through" : "font-medium text-ink"}`}>{d.name}</span>
+          {notes.length > 0 && <span className="block text-[13px] leading-tight text-muted">{notes.join(", ")}</span>}
+          {fresh && <span className="block text-[13px] leading-tight text-yolk-deep">{fresh}</span>}
+        </span>
+        <span className={`shrink-0 whitespace-nowrap text-right text-[15px] tabular-nums ${row.checked ? "text-faint" : "text-ink"}`}>
+          <span className="font-semibold">{d.qty}</span>
+          {d.unit && ` ${d.unit}`}
+        </span>
+      </button>
+      <button onClick={onMenu} className="icon-btn -mr-2.5 !w-10 text-faint" aria-label={`More for ${row.name}`}>
+        <DotsIcon size={18} />
+      </button>
     </li>
   );
 }

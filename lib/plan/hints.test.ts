@@ -1,39 +1,41 @@
 import { prepHints, proteinSplit } from "./hints";
 
 describe("prepHints", () => {
-  test("finds marinate / soak / overnight sentences", () => {
+  test("overnight jobs count, short soaks and marinades do not", () => {
     const md = `## Instructions
-1. Marinate the fish slices in the egg white, cornflour and white pepper for 15 minutes. This is what keeps them silky.
+1. Marinate the fish slices in the egg white for 15 minutes. This is what keeps them silky.
 2. Soak the dried shiitake in hot water for 20 minutes. Keep the water.
-3. Fry the rempah.
+3. Soak the ribs in a bowl of cold water for 1 hour.
 4. Lid on, fridge overnight. At least 6 hours.`;
-    const h = prepHints(md);
-    expect(h[0]).toMatch(/^Marinate the fish slices/);
-    expect(h[1]).toMatch(/^Soak the dried shiitake/);
-    expect(h[2]).toMatch(/fridge overnight/);
-    expect(h).toHaveLength(3);
+    expect(prepHints(md)).toEqual(["Lid on, fridge overnight."]);
   });
-  test("Sunday batch jobs count; same-day tofu pressing does not", () => {
-    const h = prepHints("1. NAMUL, do this on Sunday. Blanch the spinach.\n2. Press the tofu, cube it and sear it.");
-    expect(h).toEqual(["NAMUL, do this on Sunday."]);
-  });
-  test("'bring to the boil' and long simmers are not prep-ahead hints", () => {
-    expect(prepHints("1. Bring a large pot of water to the boil.\n2. Simmer for at least 2 hours until tender.\n3. Bring the sauce to a simmer.")).toEqual([]);
+  test("four hours or more in a marinade or the fridge is a job for tonight", () => {
     expect(prepHints("1. Brine the chicken for 4 hours.")).toEqual(["Brine the chicken for 4 hours."]);
-    expect(prepHints("1. Chill in the fridge for at least 3 hours.")).toEqual(["Chill in the fridge for at least 3 hours."]);
+    expect(prepHints("1. Brine the chicken for 2 hours.")).toEqual([]);
+    expect(prepHints("5. **Marinate** — submerge eggs, refrigerate 4+ hours (overnight is best).")).toEqual(["Marinate, submerge eggs, refrigerate 4+ hours (overnight is best)."]);
+    expect(prepHints("1. **Cold proof** — refrigerate overnight (8-12 hours).")).toEqual(["Cold proof, refrigerate overnight (8-12 hours)."]);
   });
-  test("nothing when there is nothing", () => {
-    expect(prepHints("1. Heat the oil.\n2. Fry the egg.")).toEqual([]);
+  test("Sunday batch jobs count; same-day pressing does not", () => {
+    expect(prepHints("1. NAMUL, make this on Sunday. Blanch the spinach.\n2. Press the tofu, cube it and sear it.")).toEqual(["NAMUL, make this on Sunday."]);
+  });
+  test("long simmers, shopping advice, praise and links are not prep", () => {
+    expect(prepHints("1. Simmer for at least 5 hours until tender.\n2. Bring the sauce to a simmer.")).toEqual([]);
+    expect(prepHints("> Frozen fish and prawns from the shop are often soaked in salt water overnight.")).toEqual([]);
+    expect(prepHints("The soup gets better overnight, so making extra is always a good call.")).toEqual([]);
+    expect(prepHints("Source: [oats](https://example.com/make-overnight-oats/)")).toEqual([]);
+  });
+  test("ingredient lines count when they are shoppable and need the night", () => {
+    expect(prepHints(null, ["- shiitake water, 250 ml, from soaking overnight", "- 4 dried shiitake, soaked overnight", "300 g frozen prawns, thawed", "2 carrots, diced"])).toEqual([
+      "4 dried shiitake, soaked overnight",
+      "300 g frozen prawns, thawed",
+    ]);
+  });
+  test("nothing when there is nothing, and long lines end on a word", () => {
     expect(prepHints(null)).toEqual([]);
-  });
-  test("derived liquids in the ingredient list are not hints", () => {
-    expect(prepHints(null, ["- shiitake water, 250 ml, from soaking the dried shiitake", "- 4 dried shiitake, soaked for the water"])).toEqual(["4 dried shiitake, soaked for the water"]);
-  });
-  test("reads ingredient raws too and trims long lines", () => {
-    const h = prepHints(null, ["- 6 dried shiitake, soaked for the water, " + "x".repeat(150)]);
-    expect(h).toHaveLength(1);
-    expect(h[0].length).toBeLessThanOrEqual(110);
-    expect(h[0].endsWith("…")).toBe(true);
+    expect(prepHints("1. Heat the oil.\n2. Fry the egg.")).toEqual([]);
+    const h = prepHints("1. Marinate overnight " + "with garlic ".repeat(30));
+    expect(h[0].length).toBeLessThanOrEqual(160);
+    expect(h[0]).toMatch(/\w…$/);
   });
 });
 

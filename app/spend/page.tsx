@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { SpendPage } from "@/components/spend/SpendPage";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getRole } from "@/lib/role.server";
@@ -12,7 +13,7 @@ import type { GroceryRow } from "@/components/GroceryList";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Spend · Giggly Gadget",
+  title: "Spending",
   description: "What the week's shop cost.",
 };
 
@@ -21,16 +22,8 @@ export default async function SpendRoute({ searchParams }: { searchParams: Promi
   const week = isValidYmd(w) ? weekMondayOf(w) : currentWeekMonday();
   const role = await getRole();
 
-  // Same shape as /add for a non-planner: the page exists, it is simply not theirs.
-  if (!isPlanner(role)) {
-    return (
-      <main className="relative z-10 mx-auto max-w-2xl px-4 pt-10 sm:px-6">
-        <span className="text-[11px] uppercase tracking-[0.28em] text-[var(--color-muted)]">Spend</span>
-        <p className="font-display-italic mt-3 text-2xl text-[var(--color-body)]">Johnny and Lydia keep the accounts.</p>
-        <p className="mt-2 text-sm text-[var(--color-muted)]">Your shop totals go in from the money chips on the shopping list.</p>
-      </main>
-    );
-  }
+  // The accounts are the planners'; Shallaine logs a shop's cost from the shopping list.
+  if (!isPlanner(role)) redirect(`/grocery?week=${week}`);
 
   const ready = await expensesReady();
   const [spend, trendRows, grocery] = await Promise.all([

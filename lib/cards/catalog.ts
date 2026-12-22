@@ -27,7 +27,7 @@ export const BUILTIN_CARDS: MemberCard[] = [
   {
     id: "yuu",
     name: "yuu Rewards Club",
-    where: "Cold Storage · Giant · CS Fresh · Guardian · 7-Eleven",
+    where: "Cold Storage, Giant, CS Fresh, Guardian, 7-Eleven",
     label: "yuu ID",
     value: "78683054",
     // Decoded from the QR on the yuu app's yuu ID screen (2026-09-26): the app
@@ -43,14 +43,14 @@ export const BUILTIN_CARDS: MemberCard[] = [
   {
     id: "little-farms",
     name: "Little Farms",
-    where: "Tanglin · Katong · Holland V · One Holland · Valley Point",
+    where: "Tanglin, Katong, Holland V, One Holland, Valley Point",
     label: "Mobile number",
     value: "92463867",
     display: "9246 3867",
     primary: "number",
     accent: "#3f7a4a",
     accentInk: "#ffffff",
-    note: "Little Farms looks the account up by phone number — read it out or let them key it in.",
+    note: "Little Farms looks the account up by phone number. Read it out or let them key it in.",
     builtin: true,
   },
   {
