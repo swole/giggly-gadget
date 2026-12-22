@@ -37,7 +37,7 @@ export function SortDeck({ cards, fetchedAt }: { cards: DeckCard[]; fetchedAt: n
     setDeck(
       cards.filter((c) => {
         const f = factFor(readFacts(), c.id, fetchedAt);
-        return !kept.has(c.id) && !f?.removed && !f?.want_to_try;
+        return !kept.has(c.id) && !f?.removed && !f?.want_to_try && !f?.rating;
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps

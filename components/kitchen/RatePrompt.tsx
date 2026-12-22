@@ -6,7 +6,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DAY_LONG, isoDow } from "@/lib/week";
-import { useFact } from "@/components/library/facts";
+import { factFor } from "@/lib/library/facts";
+import { readFacts, useFact } from "@/components/library/facts";
 import { RatingStars } from "@/components/RatingStars";
 import { Plate } from "@/components/ui/Plate";
 
@@ -22,12 +23,14 @@ const read = (): string[] => {
   }
 };
 
-export function RatePrompt({ dishes, fetchedAt }: { dishes: Unrated[]; fetchedAt: number }) {
+export function RatePrompt({ dishes, fetchedAt: pageAt }: { dishes: Unrated[]; fetchedAt: number }) {
+  // Fixed like the list below, so stars just tapped stay lit when the page behind refreshes.
+  const [fetchedAt] = useState(pageAt);
   const [queue, setQueue] = useState<Unrated[] | null>(null);
   useEffect(() => {
     const skipped = new Set(read());
     // eslint-disable-next-line react-hooks/set-state-in-effect -- this phone's memory, unknown to the server
-    setQueue(dishes.filter((d) => !skipped.has(`${d.id}:${d.last}`)));
+    setQueue(dishes.filter((d) => !skipped.has(`${d.id}:${d.last}`) && !factFor(readFacts(), d.id, fetchedAt)?.rating));
     // The list is fixed for the visit, so a dish stays put while its stars are being tapped.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

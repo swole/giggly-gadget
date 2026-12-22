@@ -9,9 +9,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { LunchLocation, LunchLocationRow, LunchPerson, NewPlannedMeal, PlannedMeal, PlannedMealPatch, Slot, TripInput, TripRow } from "./types";
 import { addDays, weekMondayOf } from "@/lib/week";
+import { liveReads } from "@/lib/live/reads";
 import { tripOverlaps } from "./travel";
 
 type Status = "idle" | "live" | "reconnecting";
+type Loaded = { meals: PlannedMeal[]; lunch: LunchLocationRow[]; trips: TripRow[] };
 
 export function usePlannedMeals(
   weekOf: string | null,
@@ -27,7 +29,7 @@ export function usePlannedMeals(
   const [lunch, setLunchRows] = useState<LunchLocationRow[]>(initialLunch);
   const [trips, setTrips] = useState<TripRow[]>(() => sortTrips(initialTrips));
   const [status, setStatus] = useState<Status>("idle");
-  const subscribedOnce = useRef(false);
+  const [reads] = useState(() => liveReads<Loaded>());
   const patchSeq = useRef<Record<number, number>>({});
 
   const inWindow = useCallback(
@@ -40,6 +42,7 @@ export function usePlannedMeals(
   );
 
   const upsertLocal = useCallback((m: PlannedMeal) => {
+    reads.heard();
     setMeals((prev) => {
       const i = prev.findIndex((x) => x.id === m.id);
       if (i === -1) return sortMeals([...prev, m]);
@@ -47,11 +50,18 @@ export function usePlannedMeals(
       next[i] = m;
       return sortMeals(next);
     });
-  }, []);
+  }, [reads]);
+
+  /** Only if it is still on the plan: the other phone may have taken it off meanwhile. */
+  const changeLocal = useCallback((m: PlannedMeal) => {
+    reads.heard();
+    setMeals((prev) => (prev.some((x) => x.id === m.id) ? sortMeals(prev.map((x) => (x.id === m.id ? m : x))) : prev));
+  }, [reads]);
 
   const removeLocal = useCallback((id: number) => {
+    reads.heard();
     setMeals((prev) => prev.filter((x) => x.id !== id));
-  }, []);
+  }, [reads]);
 
   // ---- lunch locations: the same live-state shape, keyed by day + person ----
   const lunchInWindow = useCallback(
@@ -63,11 +73,13 @@ export function usePlannedMeals(
     [weekOf, window],
   );
   const upsertLunchLocal = useCallback((r: LunchLocationRow) => {
+    reads.heard();
     setLunchRows((prev) => [...prev.filter((x) => !(x.planned_for === r.planned_for && x.person === r.person)), r]);
-  }, []);
+  }, [reads]);
   const removeLunchLocal = useCallback((planned_for: string, person: LunchPerson) => {
+    reads.heard();
     setLunchRows((prev) => prev.filter((x) => !(x.planned_for === planned_for && x.person === person)));
-  }, []);
+  }, [reads]);
 
   // ---- trips: whole rows keyed by id; kept while they touch the week / window ----
   const tripInWindow = useCallback(
@@ -79,48 +91,42 @@ export function usePlannedMeals(
     [weekOf, window],
   );
   const upsertTripLocal = useCallback((t: TripRow) => {
+    reads.heard();
     setTrips((prev) => sortTrips([...prev.filter((x) => x.id !== t.id), t]));
-  }, []);
+  }, [reads]);
   const removeTripLocal = useCallback((id: number) => {
+    reads.heard();
     setTrips((prev) => prev.filter((x) => x.id !== id));
-  }, []);
+  }, [reads]);
 
   // Anything short of a full answer keeps what is on screen: an empty plan would tell the cook there is nothing to do.
   const refetch = useCallback(async () => {
-    type Week = { meals: PlannedMeal[]; lunch?: LunchLocationRow[]; trips?: TripRow[] };
-    const read = async (week: string): Promise<Week | null> => {
+    // The kitchen's window may straddle two weeks.
+    const weeks = weekOf ? [weekOf] : window ? [...new Set([weekMondayOf(window.from), weekMondayOf(window.to)])] : [];
+    if (weeks.length === 0) return;
+    const read = async (): Promise<Loaded | null> => {
+      const all: Loaded = { meals: [], lunch: [], trips: [] };
       try {
-        const res = await fetch(`/api/plan/meals?week=${week}`, { cache: "no-store" });
-        return res.ok ? ((await res.json()) as Week) : null;
+        for (const w of weeks) {
+          const res = await fetch(`/api/plan/meals?week=${w}`, { cache: "no-store" });
+          if (!res.ok) return null;
+          const j = (await res.json()) as { meals: PlannedMeal[]; lunch?: LunchLocationRow[]; trips?: TripRow[] };
+          all.meals.push(...j.meals);
+          all.lunch.push(...(j.lunch ?? []));
+          all.trips.push(...(j.trips ?? []).filter((t) => !all.trips.some((x) => x.id === t.id)));
+        }
       } catch {
         return null;
       }
+      return all;
     };
-    if (weekOf) {
-      const j = await read(weekOf);
-      if (j) {
-        setMeals(sortMeals(j.meals));
-        setLunchRows(j.lunch ?? []);
-        setTrips(sortTrips(j.trips ?? []));
-      }
-    } else if (window) {
-      // kitchen window may straddle two weeks — fetch both and filter
-      const weeks = new Set([weekMondayOf(window.from), weekMondayOf(window.to)]);
-      const all: PlannedMeal[] = [];
-      const allLunch: LunchLocationRow[] = [];
-      const allTrips = new Map<number, TripRow>();
-      for (const w of weeks) {
-        const j = await read(w);
-        if (!j) return;
-        all.push(...j.meals);
-        allLunch.push(...(j.lunch ?? []));
-        for (const t of j.trips ?? []) allTrips.set(t.id, t);
-      }
-      setMeals(sortMeals(all.filter((m) => m.planned_for >= window.from && m.planned_for <= window.to)));
-      setLunchRows(allLunch.filter((r) => r.planned_for >= window.from && r.planned_for <= window.to));
-      setTrips(sortTrips(Array.from(allTrips.values()).filter((t) => tripOverlaps(t, window.from, window.to))));
-    }
-  }, [weekOf, window]);
+    const within = (d: string) => !window || (d >= window.from && d <= window.to);
+    await reads.refresh(read, (v) => {
+      setMeals(sortMeals(v.meals.filter((m) => within(m.planned_for))));
+      setLunchRows(v.lunch.filter((r) => within(r.planned_for)));
+      setTrips(sortTrips(window ? v.trips.filter((t) => tripOverlaps(t, window.from, window.to)) : v.trips));
+    });
+  }, [weekOf, window, reads]);
 
   useEffect(() => {
     const supa = supabaseBrowser();
@@ -145,8 +151,7 @@ export function usePlannedMeals(
       .subscribe((s) => {
         if (s === "SUBSCRIBED") {
           setStatus("live");
-          if (subscribedOnce.current) void refetch(); // heal after reconnect
-          subscribedOnce.current = true;
+          void refetch(); // whatever changed before this channel was listening, on a first join too
         } else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED") {
           setStatus("reconnecting");
         }
@@ -250,7 +255,7 @@ export function usePlannedMeals(
       const before = meals.find((m) => m.id === id);
       removeLocal(id);
       try {
-        const res = await fetch(`/api/plan/meals/${id}`, { method: "DELETE" });
+        const res = await reads.edit(() => fetch(`/api/plan/meals/${id}`, { method: "DELETE" }));
         if (!res.ok && before) upsertLocal(before);
         return res.ok;
       } catch {
@@ -258,22 +263,24 @@ export function usePlannedMeals(
         return false;
       }
     },
-    [meals, removeLocal, upsertLocal],
+    [meals, reads, removeLocal, upsertLocal],
   );
 
   const patch = useCallback(
     async (id: number, p: PlannedMealPatch): Promise<boolean> => {
       const before = meals.find((m) => m.id === id);
-      if (before) upsertLocal({ ...before, ...p } as PlannedMeal);
+      if (before) changeLocal({ ...before, ...p } as PlannedMeal);
       const seq = (patchSeq.current[id] = (patchSeq.current[id] ?? 0) + 1);
       try {
-        const res = await fetch(`/api/plan/meals/${id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(p),
-        });
+        const res = await reads.edit(() =>
+          fetch(`/api/plan/meals/${id}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(p),
+          }),
+        );
         if (!res.ok) {
-          if (before) upsertLocal(before);
+          if (before) changeLocal(before);
           return false;
         }
         const j = (await res.json()) as { meal: PlannedMeal };
@@ -281,11 +288,11 @@ export function usePlannedMeals(
         if (patchSeq.current[id] === seq) upsertLocal(j.meal);
         return true;
       } catch {
-        if (before) upsertLocal(before);
+        if (before) changeLocal(before);
         return false;
       }
     },
-    [meals, upsertLocal],
+    [meals, reads, upsertLocal, changeLocal],
   );
 
   /** Move a meal to another day / mealtime (drag and drop). Optimistic; reverts on failure and
@@ -294,27 +301,29 @@ export function usePlannedMeals(
     async (id: number, to: { planned_for: string; slot: Slot; position: number }): Promise<{ ok: true } | { ok: false; error: string }> => {
       const before = meals.find((m) => m.id === id);
       if (!before) return { ok: false, error: "That meal is no longer on the plan." };
-      upsertLocal({ ...before, ...to, week_of: weekMondayOf(to.planned_for) });
+      changeLocal({ ...before, ...to, week_of: weekMondayOf(to.planned_for) });
       const seq = (patchSeq.current[id] = (patchSeq.current[id] ?? 0) + 1);
       try {
-        const res = await fetch(`/api/plan/meals/${id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(to),
-        });
+        const res = await reads.edit(() =>
+          fetch(`/api/plan/meals/${id}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(to),
+          }),
+        );
         const j = (await res.json().catch(() => ({}))) as { meal?: PlannedMeal; error?: string };
         if (!res.ok || !j.meal) {
-          if (patchSeq.current[id] === seq) upsertLocal(before);
+          if (patchSeq.current[id] === seq) changeLocal(before);
           return { ok: false, error: j.error ?? `Could not move it (${res.status}).` };
         }
         if (patchSeq.current[id] === seq) upsertLocal(j.meal);
         return { ok: true };
       } catch {
-        if (patchSeq.current[id] === seq) upsertLocal(before);
+        if (patchSeq.current[id] === seq) changeLocal(before);
         return { ok: false, error: "No connection. Try again." };
       }
     },
-    [meals, upsertLocal],
+    [meals, reads, upsertLocal, changeLocal],
   );
 
   /** Home or office for one person on one day. Optimistic; reverts on failure. */
@@ -370,7 +379,7 @@ export function usePlannedMeals(
       const before = trips.find((t) => t.id === id);
       removeTripLocal(id);
       try {
-        const res = await fetch(`/api/plan/trips/${id}`, { method: "DELETE" });
+        const res = await reads.edit(() => fetch(`/api/plan/trips/${id}`, { method: "DELETE" }));
         if (!res.ok && before) upsertTripLocal(before);
         return res.ok;
       } catch {
@@ -378,7 +387,7 @@ export function usePlannedMeals(
         return false;
       }
     },
-    [trips, removeTripLocal, upsertTripLocal],
+    [trips, reads, removeTripLocal, upsertTripLocal],
   );
 
   return { meals, lunch, trips, status, add, remove, patch, move, setLunch, saveTrip, deleteTrip, refetch };

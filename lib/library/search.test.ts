@@ -102,6 +102,8 @@ describe("plurals and other scripts", () => {
     expect(found("eggs")).toHaveLength(2);
     expect(found("prawns")).toEqual(["Prawn Noodle Soup"]);
     expect(found("tomatoes")).toEqual(["Tomato Egg Stir-Fry"]);
+    const more = [dish("Chilli Crisp Tofu"), dish("Oat Cookie"), dish("Fish with Olive")];
+    expect(["chillies", "cookies", "olives"].map((q) => searchRecipes(more, q)[0]?.item.title)).toEqual(more.map((d) => d.title));
   });
   test("Chinese characters search too, and nonsense in any script finds nothing", () => {
     expect(found("\u8c46\u8150")).toEqual(["\u9ebb\u5a46\u8c46\u8150 Mapo Tofu"]);

@@ -3,7 +3,7 @@
 
 type Row = Record<string, unknown>;
 
-export function fakeSupabase(tables: Record<string, Row[]>, failing: Partial<Record<string, "insert" | "update" | "delete">> = {}) {
+export function fakeSupabase(tables: Record<string, Row[]>, failing: Partial<Record<string, "select" | "insert" | "update" | "delete">> = {}) {
   let nextId = 1000;
   return {
     from(table: string) {
@@ -13,7 +13,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, failing: Partial<Rec
       let sort: { by: string; up: boolean } | null = null;
       let most = Infinity;
       const run = (): { data: Row[] | null; error: { message: string } | null; count: number } => {
-        if (action.kind !== "select" && failing[table] === action.kind) return { data: null, error: { message: `${table} ${action.kind} failed` }, count: 0 };
+        if (failing[table] === action.kind) return { data: null, error: { message: `${table} ${action.kind} failed` }, count: 0 };
         if (action.kind === "insert") {
           const added = action.rows.map((r) => ({ id: nextId++, ...r }));
           rows.push(...added);
@@ -40,6 +40,8 @@ export function fakeSupabase(tables: Record<string, Row[]>, failing: Partial<Rec
         eq: (k: string, v: unknown) => (tests.push((r) => r[k] === v), q),
         is: (k: string, v: null) => (tests.push((r) => (r[k] ?? null) === v), q),
         gte: (k: string, v: string) => (tests.push((r) => String(r[k]) >= v), q),
+        lte: (k: string, v: string) => (tests.push((r) => String(r[k]) <= v), q),
+        in: (k: string, vs: unknown[]) => (tests.push((r) => vs.includes(r[k])), q),
         order: (by: string, o?: { ascending?: boolean }) => ((sort = { by, up: o?.ascending !== false }), q),
         limit: (n: number) => ((most = n), q),
         maybeSingle: async () => one(),

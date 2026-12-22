@@ -88,7 +88,7 @@ export function ScanPanel({ card, onClose }: { card: MemberCard; onClose: () => 
   // Portalled to <body>: the page's <main> is its own stacking context, so a
   // fixed panel inside it still renders *under* the tab bar.
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex flex-col overflow-y-auto bg-ink text-white">
+    <div className="on-ink fixed inset-0 z-[100] flex flex-col overflow-y-auto bg-ink text-white">
       <header className="flex items-start justify-between gap-3 px-5 pb-2 pt-[calc(1rem+env(safe-area-inset-top))]">
         <div className="min-w-0">
           <h2 className="truncate text-2xl font-semibold">{card.name}</h2>

@@ -2,7 +2,7 @@ import { WeekView } from "@/components/kitchen/WeekView";
 import type { KitchenRecipe } from "@/components/kitchen/DishLine";
 import { getLunchLocationsBetween, getPlannedMealsForWeek, getTripsOverlapping } from "@/lib/plan/queries";
 import { listLibrary } from "@/lib/library/queries";
-import { addDays, currentWeekMonday, isValidYmd, serverNow, todayInTz, weekMondayOf } from "@/lib/week";
+import { addDays, currentWeekMonday, isoDow, isValidYmd, serverNow, todayInTz, weekMondayOf } from "@/lib/week";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,11 @@ export const dynamic = "force-dynamic";
 export default async function WeekPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
   const { week } = await searchParams;
   const today = todayInTz();
-  const weekOf = isValidYmd(week) ? weekMondayOf(week) : currentWeekMonday();
+  const thisWeek = currentWeekMonday();
+  // On Sunday the week is over; what she needs is the next one, once there is something in it.
+  const next = addDays(thisWeek, 7);
+  const ahead = !isValidYmd(week) && isoDow(today) === 6 && (await getPlannedMealsForWeek(next)).length > 0;
+  const weekOf = isValidYmd(week) ? weekMondayOf(week) : ahead ? next : thisWeek;
   const [meals, library, lunch, trips] = await Promise.all([
     getPlannedMealsForWeek(weekOf),
     listLibrary(today),

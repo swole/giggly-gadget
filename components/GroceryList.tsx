@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { displayGroceryRow } from "@/lib/grocery/display";
+import { countShop, type NextShop } from "@/lib/grocery/next-shop";
 import { addDays, currentWeekMonday, formatWeekRange } from "@/lib/week";
 import { CATEGORY_LABEL, CATEGORY_ORDER } from "@/lib/grocery/labels";
 import { SHOP_LABEL, SHOP_ORDER, type Shop } from "@/lib/grocery/shop";
@@ -21,6 +22,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { useStale } from "@/components/ui/useStale";
+import { liveReads } from "@/lib/live/reads";
 import { EmptyState, Yolk } from "@/components/ui/Yolk";
 import { formatSgd } from "@/lib/money";
 import { freshSeafoodHint } from "@/lib/grocery/fresh";
@@ -61,9 +63,6 @@ type BuildInfo = {
 
 const DONE_LINES = ["Basket full. Nicely done.", "That’s the week bought.", "All in. The kitchen is stocked."];
 
-/** From Friday on, the current week's list carries a pointer to next week's shop. */
-export type NextShop = { week: string; meals: number; items: number } | null;
-
 export function GroceryList({
   initial,
   week,
@@ -98,11 +97,26 @@ export function GroceryList({
   const [spendSheet, setSpendSheet] = useState<SpendShop | null>(null);
   const shopTotals = useMemo(() => totalsByShop(money.expenses), [money.expenses]);
 
+  const [reads] = useState(() => liveReads<{ rows: GroceryRow[]; ahead: NextShop }>());
+  const [next, setNext] = useState<NextShop>(nextShop);
+
+  // Everything live on the page: the rows, and how far next week's list has come.
   async function refetch() {
-    try {
-      const { data } = await supabaseBrowser().from("grocery_list").select("*").eq("week_of", week);
-      if (data) setRows(data as GroceryRow[]);
-    } catch {}
+    await reads.refresh(
+      async () => {
+        try {
+          const supa = supabaseBrowser();
+          const [list, ahead] = await Promise.all([supa.from("grocery_list").select("*").eq("week_of", week), nextShop && countShop(supa, nextShop.week)]);
+          return list.data && { rows: list.data as GroceryRow[], ahead };
+        } catch {
+          return null;
+        }
+      },
+      (v) => {
+        setRows(v.rows);
+        if (v.ahead) setNext(v.ahead); // no count this time: keep the last one
+      },
+    );
   }
 
   // Money comes back stale as well: an amount logged a minute ago must not look unlogged.
@@ -113,13 +127,13 @@ export function GroceryList({
 
   useEffect(() => {
     const supa = supabaseBrowser();
-    let first = true;
     const ch = supa
       .channel(`grocery:${week}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "grocery_list", filter: `week_of=eq.${week}` },
         (payload) => {
+          reads.heard();
           setRows((prev) => {
             if (payload.eventType === "INSERT") {
               const n = payload.new as GroceryRow;
@@ -139,8 +153,7 @@ export function GroceryList({
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           setLive("live");
-          if (!first) void refetch(); // the socket was asleep: pull what we missed
-          first = false;
+          void refetch(); // pull what changed before it was listening, on a first join too
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           setLive("reconnecting");
         }
@@ -206,41 +219,47 @@ export function GroceryList({
       setJustTicked(row.id);
       try { navigator.vibrate?.(8); } catch {}
     }
-    try {
-      const { error } = await supabaseBrowser()
-        .from("grocery_list")
-        .update({ checked: newChecked, checked_by: checkedBy, checked_at: checkedAt })
-        .eq("id", row.id);
-      if (error) throw error;
-    } catch {
-      setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)));
-    }
+    await reads.edit(async () => {
+      try {
+        const { error } = await supabaseBrowser()
+          .from("grocery_list")
+          .update({ checked: newChecked, checked_by: checkedBy, checked_at: checkedAt })
+          .eq("id", row.id);
+        if (error) throw error;
+      } catch {
+        setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)));
+      }
+    });
   }
 
   async function setStaple(row: GroceryRow, staple: boolean) {
     setMenuFor(null);
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, staple } : r)));
-    try {
-      const res = await fetch("/api/staples", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: row.name, staple, week_of: week }),
-      });
-      if (!res.ok) throw new Error();
-    } catch {
-      setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)));
-    }
+    await reads.edit(async () => {
+      try {
+        const res = await fetch("/api/staples", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: row.name, staple, week_of: week }),
+        });
+        if (!res.ok) throw new Error();
+      } catch {
+        setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)));
+      }
+    });
   }
 
   async function removeRow(row: GroceryRow) {
     setMenuFor(null);
     setRows((prev) => prev.filter((r) => r.id !== row.id));
-    try {
-      const { error } = await supabaseBrowser().from("grocery_list").delete().eq("id", row.id);
-      if (error) throw error;
-    } catch {
-      setRows((prev) => (prev.some((r) => r.id === row.id) ? prev : [...prev, row]));
-    }
+    await reads.edit(async () => {
+      try {
+        const { error } = await supabaseBrowser().from("grocery_list").delete().eq("id", row.id);
+        if (error) throw error;
+      } catch {
+        setRows((prev) => (prev.some((r) => r.id === row.id) ? prev : [...prev, row]));
+      }
+    });
   }
 
   async function addManual(e: React.FormEvent) {
@@ -260,6 +279,7 @@ export function GroceryList({
         return;
       }
       const j = (await res.json()) as { row: GroceryRow };
+      reads.heard();
       setRows((prev) =>
         prev.some((r) => r.id === j.row.id) ? prev.map((r) => (r.id === j.row.id ? j.row : r)) : [...prev, j.row],
       );
@@ -311,6 +331,7 @@ export function GroceryList({
         body: JSON.stringify({ week_of: week }),
       });
       if (!res.ok) throw new Error();
+      reads.heard();
       setRows([]);
       show({ text: "List cleared" });
     } catch {
@@ -331,7 +352,7 @@ export function GroceryList({
         title="Shopping"
         sub={live === "reconnecting" ? "Reconnecting" : totalCount === 0 ? "Nothing on the list yet." : allBought ? "All bought." : `${checkedCount} of ${totalCount} bought`}
         aside={
-          <Link href="/cards" className="icon-btn btn-glass" aria-label="Loyalty cards">
+          <Link href="/cards" prefetch className="icon-btn btn-glass" aria-label="Loyalty cards">
             <CardsIcon size={22} />
           </Link>
         }
@@ -375,17 +396,17 @@ export function GroceryList({
         )}
 
         {/* Saturday shop: from Friday the current week points at next week's list. */}
-        {nextShop && (nextShop.meals > 0 || canBuild) && (
-          <Link href={nextShop.meals > 0 ? `/grocery?week=${nextShop.week}` : `/plan?week=${nextShop.week}`} className="card mb-3 flex items-center gap-3 p-3 pr-4">
-            <Yolk mood={nextShop.meals > 0 ? "happy" : "sleepy"} size={48} white={false} />
+        {next && (next.meals > 0 || canBuild) && (
+          <Link href={next.meals > 0 ? `/grocery?week=${next.week}` : `/plan?week=${next.week}`} className="card mb-3 flex items-center gap-3 p-3 pr-4">
+            <Yolk mood={next.meals > 0 ? "happy" : "sleepy"} size={48} white={false} />
             <span className="min-w-0 flex-1">
-              <span className="block text-base font-semibold leading-tight text-ink">{nextShop.meals > 0 ? "Next week’s list" : "Next week has no plan yet"}</span>
+              <span className="block text-base font-semibold leading-tight text-ink">{next.meals > 0 ? "Next week’s list" : "Next week has no plan yet"}</span>
               <span className="text-sm text-muted">
-                {nextShop.meals === 0
+                {next.meals === 0
                   ? "Plan it and the list writes itself."
-                  : nextShop.items > 0
-                    ? `${nextShop.items} ${nextShop.items === 1 ? "item" : "items"} for ${nextShop.meals} ${nextShop.meals === 1 ? "dish" : "dishes"}`
-                    : `${nextShop.meals} ${nextShop.meals === 1 ? "dish" : "dishes"} planned, list on its way`}
+                  : next.items > 0
+                    ? `${next.items} ${next.items === 1 ? "item" : "items"} for ${next.meals} ${next.meals === 1 ? "dish" : "dishes"}`
+                    : `${next.meals} ${next.meals === 1 ? "dish" : "dishes"} planned, list on its way`}
               </span>
             </span>
             <ChevronRightIcon size={20} className="text-brand" />
@@ -500,6 +521,7 @@ export function GroceryList({
           row={subFor}
           onClose={() => setSubFor(null)}
           onApplied={(r) => {
+            reads.heard();
             setRows((prev) => prev.map((x) => (x.id === r.id ? r : x)));
             setSubFor(null);
           }}
@@ -596,7 +618,7 @@ function ListSheet({
 
 function ItemSheet({ row, canConfigure, onSwap, onStaple, onRemove, onClose }: { row: GroceryRow; canConfigure: boolean; onSwap: () => void; onStaple: (v: boolean) => void; onRemove: () => void; onClose: () => void }) {
   return (
-    <Sheet title={<span className="first-letter:uppercase">{row.name}</span>} onClose={onClose}>
+    <Sheet title={<span className="block first-letter:uppercase">{row.name}</span>} onClose={onClose}>
       <div className="divide-y divide-line-soft text-ink">
         <button className={SHEET_ROW} onClick={onSwap}>
           <SwapIcon size={22} className="text-brand" /> No stock? Find a swap

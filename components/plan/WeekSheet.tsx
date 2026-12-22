@@ -17,7 +17,7 @@ async function post(url: string, body: unknown): Promise<{ data: Record<string, 
     return { error: "No connection. Try again." };
   }
 }
-const meals = (n: unknown) => `${Number(n) || 0} ${Number(n) === 1 ? "meal" : "meals"}`;
+const dishes = (n: unknown) => `${Number(n) || 0} ${Number(n) === 1 ? "dish" : "dishes"}`;
 
 export function WeekSheet({
   weekOf,
@@ -28,7 +28,7 @@ export function WeekSheet({
   onClose,
 }: {
   weekOf: string;
-  /** How many meals "Clear the week" would take off. */
+  /** How many dishes "Clear the week" would take off: not cooked, today or later. */
   uncooked: number;
   tripsReady: boolean;
   onTrip: () => void;
@@ -61,7 +61,7 @@ export function WeekSheet({
   return (
     <Sheet title="The week" sub={formatWeekRange(weekOf)} onClose={onClose}>
       <div className="divide-y divide-line-soft pb-1 text-ink">
-        <button className={row} disabled={busy} onClick={() => void run("/api/plan/copy", { from_week: addDays(weekOf, -7), to_week: weekOf }, (d) => (Number(d.copied) ? `${meals(d.copied)} copied from last week` : "Nothing to copy into the empty meals"))}>
+        <button className={row} disabled={busy} onClick={() => void run("/api/plan/copy", { from_week: addDays(weekOf, -7), to_week: weekOf }, (d) => (Number(d.copied) ? `${dishes(d.copied)} copied from last week` : "Nothing to copy into the empty meals"))}>
           <CopyIcon size={22} className="text-brand" />
           {label("Copy last week", "Only into empty meals")}
         </button>
@@ -78,12 +78,12 @@ export function WeekSheet({
         {uncooked > 0 &&
           (sure ? (
             <div className="py-3">
-              <p className="text-[15px] text-body">Take {meals(uncooked)} off the plan? Anything marked cooked stays.</p>
+              <p className="text-[15px] text-body">Take {dishes(uncooked)} off the plan, from today on? Anything marked cooked stays.</p>
               <div className="mt-3 flex gap-3">
                 <button className="btn btn-quiet flex-1" onClick={() => setSure(false)}>
                   Keep them
                 </button>
-                <button className="btn btn-danger flex-1" disabled={busy} onClick={() => void run("/api/plan/clear", { week_of: weekOf }, (d) => `${meals(d.removed)} taken off the plan`)}>
+                <button className="btn btn-danger flex-1" disabled={busy} onClick={() => void run("/api/plan/clear", { week_of: weekOf }, (d) => `${dishes(d.removed)} taken off the plan`)}>
                   Clear the week
                 </button>
               </div>

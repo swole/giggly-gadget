@@ -22,7 +22,7 @@ import type { GroceryRow } from "@/components/GroceryList";
 export function SpendPage({
   initial,
   rows,
-  trend,
+  trend: weeks,
   fetchedAt,
 }: {
   initial: SpendState;
@@ -43,6 +43,8 @@ export function SpendPage({
 
   const totals = totalsByShop(spend.expenses);
   const total = weekTotal(spend.expenses);
+  // This week moves while the page is open; the bars and the total above them must agree.
+  const trend = weeks.map((t) => (t.week_of === week ? { ...t, cents: total } : t));
   const maxBar = Math.max(1, ...trend.map((t) => t.cents));
 
   async function reimburse(ids: number[], undo = false) {

@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { WeekPlanner } from "@/components/plan/WeekPlanner";
 import { getLunchLocationsBetween, getPlannedMealsForWeek, getTripsOverlapping, lunchLocationsReady, tripsReady } from "@/lib/plan/queries";
 import { listLibrary } from "@/lib/library/queries";
+import { cookView } from "@/lib/library/cook-view";
+import { isPlanner } from "@/lib/role";
 import { getRole } from "@/lib/role.server";
 import { analyseRecipes } from "@/lib/plan/analysis";
 import { addDays, currentWeekMonday, isoDow, isValidYmd, serverNow, todayInTz, weekMondayOf } from "@/lib/week";
@@ -43,7 +45,7 @@ export default async function PlanPage({
       lunchReady={lunchReady}
       initialTrips={trips}
       tripsReady={travelReady}
-      recipes={recipes}
+      recipes={isPlanner(role) ? recipes : recipes.map(cookView)} // nobody picked yet: the picker is on top
       classByRecipe={analysis.classByRecipe}
       proteinByRecipe={analysis.proteinByRecipe}
       fetchedAt={serverNow()}

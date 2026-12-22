@@ -1,4 +1,5 @@
-import { GroceryList, type GroceryRow, type NextShop } from "@/components/GroceryList";
+import { GroceryList, type GroceryRow } from "@/components/GroceryList";
+import { countShop, type NextShop } from "@/lib/grocery/next-shop";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { addDays, currentWeekMonday, isoDow, isValidYmd, serverNow, todayInTz, weekMondayOf } from "@/lib/week";
 import { expensesReady, getSpendWeek } from "@/lib/spend/queries";
@@ -21,11 +22,7 @@ export default async function GroceryPage({
     const current = currentWeekMonday();
     if (week !== current || isoDow(todayInTz()) < 4) return null;
     const next = addDays(current, 7);
-    const [{ count: meals }, { count: items }] = await Promise.all([
-      supa.from("planned_meals").select("id", { count: "exact", head: true }).eq("week_of", next),
-      supa.from("grocery_list").select("id", { count: "exact", head: true }).eq("week_of", next).eq("staple", false),
-    ]);
-    return { week: next, meals: meals ?? 0, items: items ?? 0 };
+    return (await countShop(supa, next)) ?? { week: next, meals: 0, items: 0 };
   }
   // The money chips and the owed line hide themselves until migration 0008 has run.
   async function money() {

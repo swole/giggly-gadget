@@ -126,7 +126,7 @@ export function WeekPlanner({
   fetchedAt: number;
 }) {
   const role = useRole();
-  const facts = useFacts();
+  const facts = useFacts(fetchedAt);
   const recipes = useMemo(() => applyFacts(fromServer, facts, fetchedAt), [fromServer, facts, fetchedAt]);
   const { meals, lunch, trips, status, add, remove, patch, move, setLunch, saveTrip, deleteTrip, refetch } = usePlannedMeals(weekOf, initialMeals, undefined, initialLunch, initialTrips);
   useStale(fetchedAt, () => void refetch());
@@ -309,7 +309,7 @@ export function WeekPlanner({
       justRolled={justRolled}
       onAdd={(slot) => setPicker({ day: d, slot })}
       onOpen={(m) => setOpenMeal(m.id)}
-      onRoll={(slot) => setRollSheet(slot ? { kind: "slot", day: d, slot } : { kind: "day", day: d })}
+      onRoll={d < today ? null : (slot) => setRollSheet(slot ? { kind: "slot", day: d, slot } : { kind: "day", day: d })}
       lunch={lunch}
       trips={trips}
       onEditTrip={(trip) => setTripSheet({ trip })}
@@ -427,7 +427,7 @@ export function WeekPlanner({
       {weekSheet && (
         <WeekSheet
           weekOf={weekOf}
-          uncooked={meals.filter((m) => !m.cooked_at).length}
+          uncooked={meals.filter((m) => !m.cooked_at && m.planned_for >= today).length}
           tripsReady={tripsReady}
           onTrip={() => {
             setWeekSheet(false);
@@ -441,7 +441,7 @@ export function WeekPlanner({
         />
       )}
 
-      {rollSheet && <RandomizeSheet scope={rollSheet} weekOf={weekOf} meals={meals} recipes={recipes} onDone={() => void refetch()} onClose={() => setRollSheet(null)} />}
+      {rollSheet && <RandomizeSheet scope={rollSheet} weekOf={weekOf} today={today} meals={meals} recipes={recipes} onDone={() => void refetch()} onClose={() => setRollSheet(null)} />}
 
       {tripSheet && (
         <TripSheet
@@ -462,8 +462,8 @@ export function WeekPlanner({
           recipeHref={hrefFor(opened, travelOf(opened))}
           lunch={lunch}
           lunchReady={lunchReady}
-          onSetLunch={(p, l) => void setLunch(opened.planned_for, p, l)}
-          onEaters={(eaters) => void patch(opened.id, { eaters })}
+          onSetLunch={(p, l) => void setLunch(opened.planned_for, p, l).then((ok) => ok || say("Where lunch is eaten did not save. Try again."))}
+          onEaters={(eaters) => void patch(opened.id, { eaters }).then((ok) => ok || say("Who is eating did not save. Try again."))}
           onNote={(note) => void saveNote(opened, note)}
           onSwap={
             opened.recipe_id !== null && opened.leftover_of === null && !opened.cooked_at
@@ -542,8 +542,8 @@ function DayCard({
   justRolled: Set<number>;
   onAdd: (slot: Slot) => void;
   onOpen: (m: PlannedMeal) => void;
-  /** A mealtime, or the whole day when left out. */
-  onRoll: (slot?: Slot) => void;
+  /** A mealtime, or the whole day when left out. null on a day already gone. */
+  onRoll: ((slot?: Slot) => void) | null;
   lunch: LunchLocationRow[];
   trips: TripRow[];
   onEditTrip: (t: TripRow) => void;
@@ -559,9 +559,11 @@ function DayCard({
         <span className={`ml-auto text-[13px] tabular-nums ${isToday ? "text-ink" : "text-muted"}`} title="From the recipes’ notes. Targets: Johnny 110 to 150 g, Lydia 70 to 80 g.">
           {dayProtein(meals, proteinByRecipe, travelOf)}
         </span>
-        <button onClick={() => onRoll()} className={`icon-btn ${isToday ? "text-ink" : "text-faint hover:text-brand"}`} aria-label={`Roll dishes for ${formatDayLabel(day)}`}>
-          <Die size={19} />
-        </button>
+        {onRoll && (
+          <button onClick={() => onRoll()} className={`icon-btn ${isToday ? "text-ink" : "text-faint hover:text-brand"}`} aria-label={`Roll dishes for ${formatDayLabel(day)}`}>
+            <Die size={19} />
+          </button>
+        )}
       </div>
       {travelOnDay(trips, day).map((dt) => (
         <button key={dt.person} type="button" onClick={() => onEditTrip(dt.trip)} className="flex min-h-11 w-full items-center gap-2 bg-yolk-tint px-4 text-left text-sm text-ink">
@@ -596,9 +598,11 @@ function DayCard({
                     >
                       <PlusIcon size={18} /> Add
                     </button>
-                    <button onClick={() => onRoll(slot)} className="icon-btn text-faint shadow-[inset_0_0_0_1.5px_var(--color-line-soft)] hover:text-brand" aria-label={`Roll a dish for ${name.toLowerCase()} on ${formatDayLabel(day)}`}>
-                      <Die size={18} />
-                    </button>
+                    {onRoll && (
+                      <button onClick={() => onRoll(slot)} className="icon-btn text-faint shadow-[inset_0_0_0_1.5px_var(--color-line-soft)] hover:text-brand" aria-label={`Roll a dish for ${name.toLowerCase()} on ${formatDayLabel(day)}`}>
+                        <Die size={18} />
+                      </button>
+                    )}
                   </div>
                 )}
                 {slot === "lunch" && pack && ms.length > 0 && <p className="px-1 text-sm font-medium text-yolk-deep">{pack}</p>}

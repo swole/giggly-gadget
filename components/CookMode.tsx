@@ -5,12 +5,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ParsedIngredientRow, Recipe } from "@/lib/recipes";
 import { requestWakeLock } from "@/lib/wake-lock";
 import { renderInlineMd } from "@/lib/markdown";
 import { extractIngredientTips } from "@/lib/recipe-tips";
 import { annotateAmounts } from "@/lib/cook/annotate";
 import { detectTimers } from "@/lib/timers";
+import { canGoBack } from "@/lib/nav/back";
 import { isPlanner } from "@/lib/role";
 import { useRole } from "@/components/role/RoleProvider";
 import { CookNote } from "@/components/kitchen/CookNote";
@@ -47,6 +49,7 @@ type Props = {
 type Saved = { step: number; timers: ActiveTimer[]; out: number[] };
 
 export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId, note, fetchedAt }: Props) {
+  const router = useRouter();
   const planner = isPlanner(useRole());
   const reader = planner ? "planner" : "cook";
   // 0 is "get these out"; the method starts at 1.
@@ -215,7 +218,7 @@ export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId,
             <RatingStars recipeId={recipe.id} initial={recipe.rating} fetchedAt={fetchedAt} />
           </div>
         )}
-        <Link href="/" className="btn btn-yolk mt-8 !min-h-13 !px-8 !text-base">
+        <Link href="/" replace className="btn btn-yolk mt-8 !min-h-13 !px-8 !text-base">
           Back to the kitchen
         </Link>
         {/* Another pot may still be on. */}
@@ -229,7 +232,18 @@ export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId,
     <div className="flex min-h-dvh flex-col">
       <header className="enamel sticky top-0 z-30 px-2 pb-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] text-white">
         <div className="mx-auto flex max-w-3xl items-center gap-1">
-          <Link href={back} className="icon-btn hover:bg-white/15" aria-label="Stop cooking">
+          <Link
+            href={back}
+            replace
+            onClick={(e) => {
+              // Back to where cooking was started. Going forward to the recipe would leave this page behind it, for its own Back to land on.
+              if (!canGoBack()) return;
+              e.preventDefault();
+              router.back();
+            }}
+            className="icon-btn hover:bg-white/15"
+            aria-label="Stop cooking"
+          >
             <XIcon size={24} />
           </Link>
           <p className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold">{recipe.title}</p>

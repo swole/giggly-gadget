@@ -3,22 +3,28 @@
 // What this phone has just changed about a recipe: pinned, rated, removed. Pages come back
 // from the router's memory, so a card could show an old pin until the server is asked again;
 // the fact recorded here wins until a newer page arrives (lib/library/facts.ts).
-import { useSyncExternalStore } from "react";
-import { factFor, type Fact, type Facts } from "@/lib/library/facts";
+import { useEffect, useSyncExternalStore } from "react";
+import { factFor, withFact, type Fact, type Facts } from "@/lib/library/facts";
 import { saveLatest } from "@/lib/library/save-latest";
 
 const EMPTY: Facts = {};
 let facts: Facts = EMPTY;
 const listeners = new Set<() => void>();
+/** The newest page shown here, by the server's clock. A phone running behind it must still see its own taps. */
+let newestPage = 0;
 
 function setFact(id: string, patch: Fact) {
-  facts = { ...facts, [id]: { ...facts[id], ...patch, at: Date.now() } };
+  facts = withFact(facts, id, patch, Math.max(Date.now(), newestPage + 1));
   listeners.forEach((l) => l());
 }
 
 export const readFacts = (): Facts => facts;
 
-export function useFacts(): Facts {
+/** `fetchedAt` is serverNow() of the page they are read against. */
+export function useFacts(fetchedAt: number): Facts {
+  useEffect(() => {
+    if (Number.isFinite(fetchedAt)) newestPage = Math.max(newestPage, fetchedAt);
+  }, [fetchedAt]);
   return useSyncExternalStore(
     (l) => {
       listeners.add(l);
@@ -31,7 +37,7 @@ export function useFacts(): Facts {
 
 /** For a page that was fetched at `fetchedAt` (serverNow()). */
 export function useFact(id: string, fetchedAt: number): Fact | null {
-  return factFor(useFacts(), id, fetchedAt);
+  return factFor(useFacts(fetchedAt), id, fetchedAt);
 }
 
 async function send(url: string, method: string, body?: unknown): Promise<string | null> {

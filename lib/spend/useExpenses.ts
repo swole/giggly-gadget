@@ -7,29 +7,41 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { liveReads } from "@/lib/live/reads";
 import type { SpendState, SpendWeek } from "./types";
 
 export function useExpenses(initial: SpendState) {
   const [state, setState] = useState<SpendWeek>({ week_of: initial.week_of, expenses: initial.expenses, owed: initial.owed });
   const { ready, week_of: week } = initial;
 
+  const [reads] = useState(() => liveReads<SpendWeek>());
+
   const refresh = useCallback(async () => {
     if (!ready) return;
-    try {
-      const res = await fetch(`/api/spend?week=${week}`, { cache: "no-store" });
-      if (res.ok) setState((await res.json()) as SpendWeek);
-    } catch {
-      /* offline in the shop: keep what we have */
-    }
-  }, [ready, week]);
+    await reads.refresh(async () => {
+      try {
+        const res = await fetch(`/api/spend?week=${week}`, { cache: "no-store" });
+        return res.ok ? ((await res.json()) as SpendWeek) : null;
+      } catch {
+        return null; // offline in the shop: keep what we have
+      }
+    }, setState);
+  }, [ready, week, reads]);
 
   useEffect(() => {
     if (!ready) return;
     const supa = supabaseBrowser();
     const ch = supa
       .channel(`expenses:${week}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, () => void refresh())
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, () => {
+        reads.heard();
+        void refresh();
+      })
+      // Ask again once it is listening. A read that failed on a bad signal must not leave a
+      // logged cost looking unlogged: it would be logged, and paid back, twice.
+      .subscribe((s) => {
+        if (s === "SUBSCRIBED") void refresh();
+      });
     const onVis = () => {
       if (document.visibilityState === "visible") void refresh();
     };
@@ -38,7 +50,7 @@ export function useExpenses(initial: SpendState) {
       document.removeEventListener("visibilitychange", onVis);
       supa.removeChannel(ch);
     };
-  }, [ready, week, refresh]);
+  }, [ready, week, refresh, reads]);
 
-  return { ...state, ready, refresh, replace: setState };
+  return { ...state, ready, refresh };
 }

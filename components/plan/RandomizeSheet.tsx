@@ -56,6 +56,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function RandomizeSheet({
   scope,
   weekOf,
+  today,
   meals,
   recipes,
   onDone,
@@ -63,6 +64,7 @@ export function RandomizeSheet({
 }: {
   scope: RollScope;
   weekOf: string;
+  today: string;
   meals: PlannedMeal[];
   recipes: LibraryRecipe[];
   onDone: () => void;
@@ -76,7 +78,8 @@ export function RandomizeSheet({
   const [placed, setPlaced] = useState<{ meals: PlannedMeal[]; unfilled: number } | null>(null);
   const byId = useMemo(() => new Map(recipes.map((r) => [r.id, r])), [recipes]);
 
-  const days = scope.kind === "week" ? weekDates(weekOf).slice(0, sunday ? 7 : 6) : [scope.day];
+  // Days already gone are the record of what was eaten, so a roll starts from today.
+  const days = (scope.kind === "week" ? weekDates(weekOf).slice(0, sunday ? 7 : 6) : [scope.day]).filter((d) => d >= today);
   const slots = scope.kind === "slot" ? [scope.slot] : ROLL_SLOTS;
 
   // What this roll can touch: a mealtime with something cooked in it stays as it is.
@@ -179,7 +182,7 @@ export function RandomizeSheet({
         <>
           <button className="btn btn-yolk w-full" disabled={busy || cells.length === 0 || choices === 0} onClick={() => void roll(false)}>
             <Die size={19} className={busy ? "animate-dice" : ""} />
-            {cells.length === 0 ? "No empty meals to fill" : losing > 0 ? `Replace ${plural(losing, "dish", "dishes")} and roll` : `Fill ${plural(cells.length, "empty meal")}`}
+            {days.length === 0 ? "These days have gone" : cells.length === 0 ? "No empty meals to fill" : losing > 0 ? `Replace ${plural(losing, "dish", "dishes")} and roll` : `Fill ${plural(cells.length, "empty meal")}`}
           </button>
           {error && <p className="mt-2 text-center text-sm text-chilli">{error}</p>}
         </>

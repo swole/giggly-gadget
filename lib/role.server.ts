@@ -19,7 +19,7 @@ export function roleFromRequest(req: NextRequest): Role | null {
 export function plannerGate(req: NextRequest): NextResponse | null {
   const role = roleFromRequest(req);
   if (role === "johnny" || role === "lydia") return null;
-  return NextResponse.json({ error: "Only Johnny and Lydia can do that. Switch person from the bar below." }, { status: 403 });
+  return NextResponse.json({ error: "Only Johnny and Lydia can do that. Switch person with the button at the top right." }, { status: 403 });
 }
 
 /**

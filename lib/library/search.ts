@@ -58,7 +58,8 @@ export function editDistance(a: string, b: string, max: number): number {
 }
 
 /** "eggs" and "egg" are the same word to whoever typed it. */
-const sameWord = (a: string, b: string) => a === b || singularize(a) === singularize(b);
+const plural = (one: string, many: string) => many === `${one}s` || many === `${one}es`;
+const sameWord = (a: string, b: string) => a === b || plural(a, b) || plural(b, a) || singularize(a) === singularize(b);
 
 /** 0 = no match. A whole word beats the start of one, which beats the middle, which beats a typo. */
 function wordScore(q: string, words: string[]): number {

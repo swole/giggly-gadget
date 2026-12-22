@@ -52,6 +52,13 @@ describe("cook-log", () => {
     expect(t.cook_log.map((l) => l.id)).toEqual([1]);
   });
 
+  test("when the plan cannot be read nothing is guessed", async () => {
+    const t = kitchen("2026-12-20T10:00:00.000Z", [OLD], { planned_meals: "select" });
+    expect((await send({})).status).toBe(500);
+    expect((await send({ undo: true })).status).toBe(500);
+    expect(t.cook_log).toHaveLength(1);
+  });
+
   test("a log that fails to save leaves the meal uncooked, so it can be tapped again", async () => {
     const t = kitchen(null, [OLD], { cook_log: "insert" });
     expect((await send({})).status).toBe(500);

@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   }
   // This route spends money (Claude) — only the planners' devices may call it.
   if (!isPlanner(roleFromRequest(req))) {
-    return NextResponse.json({ error: "Only Johnny and Lydia can add meals. Switch person from the bar below." }, { status: 403 });
+    return NextResponse.json({ error: "Only Johnny and Lydia can add meals. Switch person with the button at the top right." }, { status: 403 });
   }
   let body: { source?: ExtractSource };
   try {

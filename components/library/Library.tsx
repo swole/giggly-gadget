@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import type { LibraryAnswer } from "@/app/api/library/route";
 import type { LibraryRecipe } from "@/lib/library/types";
 import { applyFilters, countFilters, inTab, NO_FILTERS, parseView, sortRecipes, viewToQuery, type Filters, type Tab, type View } from "@/lib/library/filter";
 import { searchRecipes, searchWords } from "@/lib/library/search";
 import { buildShelves, cuisineCounts, type Shelf } from "@/lib/library/shelves";
 import { PageHead } from "@/components/ui/PageHead";
+import { useStale } from "@/components/ui/useStale";
 import { EmptyState, Yolk } from "@/components/ui/Yolk";
 import { ChevronRightIcon, SearchIcon, SlidersIcon, XIcon } from "@/components/icons";
 import { Die } from "@/components/plan/Die";
@@ -28,11 +30,11 @@ const TABS: [Tab, string][] = [
 const SHELF_TAB: Partial<Record<Shelf["key"], Tab>> = { pinned: "try", goto: "goto", quicknew: "try" };
 
 export function Library({
-  recipes: fromServer,
+  recipes: fromPage,
   initial,
   planner,
   today,
-  fetchedAt,
+  fetchedAt: pageAt,
 }: {
   recipes: LibraryRecipe[];
   initial: View;
@@ -40,20 +42,25 @@ export function Library({
   today: string;
   fetchedAt: number;
 }) {
-  const router = useRouter();
-  const facts = useFacts();
+  // Served from the router's memory? Ask for the list again behind the scenes. Only the list:
+  // router.refresh() would lose the scroll here, because the address has moved since the page was made.
+  const [again, setAgain] = useState<LibraryAnswer | null>(null);
+  useStale(pageAt, async () => {
+    try {
+      const res = await fetch("/api/library", { cache: "no-store" });
+      if (res.ok) setAgain((await res.json()) as LibraryAnswer);
+    } catch {
+      /* no signal: the list on screen is a few minutes old at most */
+    }
+  });
+  const { recipes: fromServer, fetchedAt } = again && again.fetchedAt > pageAt ? again : { recipes: fromPage, fetchedAt: pageAt };
+  const facts = useFacts(fetchedAt);
   const recipes = useMemo(() => applyFacts(fromServer, facts, fetchedAt), [fromServer, facts, fetchedAt]);
   const [view, setView] = useState<View>(planner ? initial : { ...initial, tab: "all" });
   const address = useSearchParams();
   const [sheet, setSheet] = useState<"filters" | "surprise" | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-
-  // Served from the router's memory? Fetch the plan counts again behind the scenes.
-  useEffect(() => {
-    if (Date.now() - fetchedAt > 60_000) router.refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // The address is where the view lives. Back restores this page as it was first opened, and
   // the Recipes tab leads to a bare /recipes, so when the two disagree the address is right.

@@ -17,6 +17,7 @@ import { statusOf, timesLabel, type PlanStats } from "@/lib/library/status";
 import { DAY_LONG, addDays, formatWeekLabel, isoDow, todayInTz } from "@/lib/week";
 import { useRole } from "@/components/role/RoleProvider";
 import { PlanThisButton } from "@/components/plan/PlanThisSheet";
+import { canGoBack } from "@/lib/nav/back";
 import { useFact } from "@/components/library/facts";
 import { PinButton } from "@/components/library/PinButton";
 import { CookNote } from "@/components/kitchen/CookNote";
@@ -64,8 +65,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
 
   function back() {
     // Return to the very list, search and scroll position this came from; a shared link has none.
-    if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) router.back();
-    else if (window.history.state?.__PRIVATE_NEXTJS_INTERNALS_TREE && window.history.length > 2) router.back();
+    if (canGoBack()) router.back();
     else router.push(meal ? "/" : "/recipes");
   }
 

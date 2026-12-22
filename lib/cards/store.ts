@@ -29,7 +29,8 @@ function writeLocal(key: string, value: unknown) {
 
 function loadCards(): MemberCard[] {
   const hidden = new Set(readLocal<string[]>(LS_HIDDEN, []));
-  const custom = readLocal<MemberCard[]>(LS_KEY, []);
+  // #be8520 was offered until Dec 2026 and is too light for white text.
+  const custom = readLocal<MemberCard[]>(LS_KEY, []).map((c) => (c.accent?.toLowerCase() === "#be8520" ? { ...c, accent: "#8a5a00" } : c));
   return [...BUILTIN_CARDS.filter((c) => !hidden.has(c.id)), ...custom];
 }
 

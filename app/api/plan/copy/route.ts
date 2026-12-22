@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { addDays, isValidYmd, weekMondayOf } from "@/lib/week";
+import { addDays, isValidYmd, todayInTz, weekMondayOf } from "@/lib/week";
 import { copyRows } from "@/lib/plan/copy";
 import { roleFromRequest } from "@/lib/role.server";
 import { labelFor } from "@/lib/role";
@@ -11,7 +11,8 @@ export const runtime = "nodejs";
 
 type Body = { from_week?: string; to_week?: string; mode?: "fill_empty" | "replace" };
 
-/** POST /api/plan/copy { from_week, to_week, mode? } → { copied, skipped, removed }. Shifts meals by whole weeks. */
+/** POST /api/plan/copy { from_week, to_week, mode? } → { copied, skipped, removed }. Shifts meals by whole weeks.
+ *  Days already gone in the target week keep their record of what was eaten. */
 export async function POST(req: NextRequest) {
   const denied = plannerGate(req);
   if (denied) return denied;
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
   const mode = body.mode === "replace" ? "replace" : "fill_empty";
   const addedBy = labelFor(roleFromRequest(req));
 
+  const today = todayInTz();
+  const start = to > today ? to : today;
+
   const supa = supabaseAdmin();
   const { data: src } = await supa
     .from("planned_meals")
@@ -44,7 +48,7 @@ export async function POST(req: NextRequest) {
     const { data: del } = await supa
       .from("planned_meals")
       .delete()
-      .gte("planned_for", to)
+      .gte("planned_for", start)
       .lte("planned_for", addDays(to, 6))
       .select("id");
     removed = del?.length ?? 0;
@@ -54,7 +58,8 @@ export async function POST(req: NextRequest) {
     .select("planned_for, slot, recipe_id, custom_text")
     .gte("planned_for", to)
     .lte("planned_for", addDays(to, 6));
-  const { rows, skipped } = copyRows(src ?? [], existing ?? [], shiftDays, mode);
+  const open = (r: { planned_for: string }) => addDays(r.planned_for, shiftDays) >= start;
+  const { rows, skipped } = copyRows((src ?? []).filter(open), existing ?? [], shiftDays, mode);
   let copied = 0;
   if (rows.length > 0) {
     const { data: ins, error } = await supa.from("planned_meals").insert(rows.map((r) => ({ ...r, added_by: addedBy }))).select("id");
@@ -70,7 +75,7 @@ export async function POST(req: NextRequest) {
     .select("planned_for, person, location")
     .gte("planned_for", from)
     .lte("planned_for", addDays(from, 6));
-  for (const r of lunchSrc ?? []) {
+  for (const r of (lunchSrc ?? []).filter(open)) {
     await supa
       .from("lunch_locations")
       .upsert(

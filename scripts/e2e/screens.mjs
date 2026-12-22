@@ -2,8 +2,8 @@
 // tap does, what Back returns to. Headless Chrome at 390 px against a PRODUCTION build
 // (router memory and prefetching behave differently under `next dev`).
 //
-// Nothing is written: every non-GET call to /api is answered here or blocked, so it is safe
-// against the live data the app reads.
+// Nothing is written: every non-GET call to /api or to Supabase is answered here or blocked,
+// so it is safe against the live data the app reads.
 //
 //   npm i --no-save puppeteer-core@24
 //   npx next build && npx next start -p 3011
@@ -38,15 +38,18 @@ async function phone(role, mocks = []) {
     const url = r.url()
     const u = url.replace(BASE, '')
     if (url.startsWith(BASE)) log.push({ method: r.method(), url: u, body: r.postData() ?? null, at: Date.now(), rsc: r.headers()['rsc'] === '1', prefetch: !!r.headers()['next-router-prefetch'] || !!r.headers()['next-router-segment-prefetch'] })
-    const m = url.startsWith(BASE + '/api') && mocks.find(([method, part]) => method === r.method() && u.includes(part))
+    const supa = /^https:\/\/[^/]+\.supabase\.co\//.test(url)
+    const cors = supa ? { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } : {}
+    if (supa && r.method() === 'OPTIONS') return r.respond({ status: 200, headers: cors }).catch(() => {})
+    const m = (supa || url.startsWith(BASE + '/api')) && mocks.find(([method, part]) => method === r.method() && u.includes(part))
     if (m) {
-      const a = m[2](r.postData() ? JSON.parse(r.postData()) : null, r)
+      const a = await m[2](r.postData() ? JSON.parse(r.postData()) : null, r)
       if (a) {
         if (a.delay) await sleep(a.delay)
-        return r.respond({ status: a.status ?? 200, contentType: 'application/json', body: JSON.stringify(a.body ?? { ok: true }) }).catch(() => {})
+        return r.respond({ status: a.status ?? 200, headers: cors, contentType: 'application/json', body: JSON.stringify(a.body ?? { ok: true }) }).catch(() => {})
       }
     }
-    if (url.startsWith(BASE + '/api') && r.method() !== 'GET') return r.respond({ status: 500, contentType: 'application/json', body: '{"error":"blocked by the test"}' }).catch(() => {})
+    if ((supa || url.startsWith(BASE + '/api')) && !['GET', 'HEAD'].includes(r.method())) return r.respond({ status: 500, contentType: 'application/json', body: '{"error":"blocked by the test"}' }).catch(() => {})
     return r.continue().catch(() => {})
   })
   const go = async (p) => { await page.goto(BASE + p, { waitUntil: 'networkidle2', timeout: 60000 }); await sleep(400) }
@@ -76,6 +79,45 @@ const tests = {
     await p.page.type(box, 'chicken rice', { delay: 15 })
     await sleep(600)
     check('fast typing lands whole', (await p.page.$eval(box, (e) => e.value)) === 'chicken rice', await p.page.evaluate(() => location.search))
+    await p.close()
+  },
+  async 'library: Back to a list that has aged keeps the scroll'() {
+    const p = await phone('johnny')
+    await p.go('/recipes')
+    await p.tap('Go-tos', '[role=tab]')
+    await sleep(500)
+    await p.page.evaluate(() => window.scrollTo(0, 1200))
+    await sleep(300)
+    // The dish at the top of the screen; the page itself may settle a few pixels off.
+    const top = () => p.page.evaluate(() => [...document.querySelectorAll('main a[href^="/recipes/"]')].find((a) => a.getBoundingClientRect().top > 150)?.getAttribute('href'))
+    const [was, first] = [await top(), await p.page.evaluate(() => document.querySelector('main a[href^="/recipes/"]').getAttribute('href'))]
+    await p.page.evaluate(() => [...document.querySelectorAll('main a[href^="/recipes/"]')].find((a) => { const b = a.getBoundingClientRect(); return b.top > 100 && b.bottom < 700 }).click())
+    await p.page.waitForFunction(() => /^\/recipes\/[0-9a-f-]{36}/.test(location.pathname), { timeout: 15000 })
+    await sleep(1000)
+    await p.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 70000 }) // a minute with the recipe
+    await p.page.goBack()
+    await sleep(3500)
+    const is = await top()
+    check('the list is where it was left', was !== first && is === was, `${was} then ${is}`)
+    await p.close()
+  },
+  async 'cook mode: stop, then Back, leaves the kitchen in order'() {
+    const p = await phone('helper')
+    await p.go('/recipes')
+    const at = () => p.page.evaluate(() => location.pathname.replace(/[0-9a-f-]{36}/, 'id'))
+    await p.page.evaluate(() => document.querySelector('main a[href^="/recipes/"]').click())
+    await p.page.waitForFunction(() => /^\/recipes\/[0-9a-f-]{36}$/.test(location.pathname), { timeout: 15000 })
+    await sleep(1200)
+    await p.page.evaluate(() => document.querySelector('a[href*="/cook"]').click())
+    await p.page.waitForFunction(() => location.pathname.endsWith('/cook'), { timeout: 15000 })
+    await sleep(1200)
+    await p.tap('Stop cooking')
+    await sleep(1500)
+    const stopped = await at()
+    await p.tap('Back')
+    await sleep(1500)
+    check('stop goes to the recipe, Back to the list', stopped === '/recipes/id' && (await at()) === '/recipes', `${stopped} then ${await at()}`)
+    // and from a cook page opened straight from a chat, there is nothing to go back to
     await p.close()
   },
   async 'ratings: quick taps save in order'() {
@@ -173,6 +215,58 @@ const tests = {
     await p.tab('Grocery')
     await sleep(800)
     check('/api/spend is read on return', p.log.slice(from).some((x) => x.url.startsWith('/api/spend?')))
+    await p.close()
+  },
+  async 'groceries: money is asked for again after a read that failed'() {
+    let reads = 0
+    const p = await phone('johnny', [['GET', '/api/spend?', () => (++reads === 1 ? { status: 503, body: {} } : null)]])
+    await p.go('/')
+    await p.tab('Grocery')
+    await sleep(3500)
+    await p.tab('Kitchen')
+    reads = 0
+    await p.tab('Grocery')
+    await sleep(4000)
+    check('one failed read is followed by another', reads > 1, `${reads} reads`)
+    await p.close()
+  },
+  async 'groceries: a tick made while the list is being read again stays'() {
+    const ticked = new Set()
+    let held = 0
+    const p = await phone('helper', [
+      ['GET', '/rest/v1/grocery_list', async (_, r) => {
+        const rows = await (await fetch(r.url(), { headers: r.headers() })).json()
+        const body = rows.map((x) => (ticked.has(String(x.id)) ? { ...x, checked: true } : x)) // as the server has it now
+        return { body, delay: held }
+      }],
+      ['PATCH', '/rest/v1/grocery_list', (b, r) => {
+        const id = new URL(r.url()).searchParams.get('id').replace('eq.', '')
+        if (b.checked) ticked.add(id)
+        return { body: [] }
+      }],
+    ])
+    await p.go('/')
+    await p.tab('Grocery')
+    await sleep(3000)
+    await p.tab('Kitchen')
+    held = 2500 // a basement supermarket
+    await p.tap('Grocery', 'nav[aria-label="Primary"] a')
+    await p.page.waitForFunction(() => location.pathname === '/grocery' && document.querySelector('main button.min-h-13[aria-pressed=false]'), { timeout: 8000 })
+    await sleep(300)
+    const name = await p.page.evaluate(() => { const b = document.querySelector('main button.min-h-13[aria-pressed=false]'); b.dataset.probe = '1'; b.click(); return b.getAttribute('aria-label') ?? b.textContent })
+    await sleep(8000)
+    const on = await p.page.evaluate((n) => [...document.querySelectorAll('main button.min-h-13[aria-pressed]')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === n)?.getAttribute('aria-pressed'), name)
+    check('the tick is still there', ticked.size === 1 && on === 'true', `${name}: ${on}`)
+    await p.close()
+  },
+  async 'spending: money is asked for again when the page comes from memory'() {
+    const p = await phone('johnny')
+    await p.go('/spend')
+    await p.tab('Grocery')
+    const from = p.log.length
+    await p.page.goBack()
+    await sleep(1500)
+    check('/api/spend is read on return to Spending', p.log.slice(from).some((x) => x.url.startsWith('/api/spend?')), await p.page.evaluate(() => location.pathname))
     await p.close()
   },
   async 'groceries: removing an expense asks first'() {

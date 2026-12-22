@@ -25,7 +25,7 @@ export function Toast({ toast, onDone }: { toast: ToastMessage | null; onDone: (
   return (
     <div className="pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md print:hidden" role="status" aria-live="polite">
       {toast && (
-        <div key={toast.text} className="animate-slide-up pointer-events-auto flex min-h-14 items-center gap-1 rounded-2xl bg-ink py-1.5 pl-4 pr-1.5 text-[15px] text-white shadow-[var(--shadow-sheet)]">
+        <div key={toast.text} className="on-ink animate-slide-up pointer-events-auto flex min-h-14 items-center gap-1 rounded-2xl bg-ink py-1.5 pl-4 pr-1.5 text-[15px] text-white shadow-[var(--shadow-sheet)]">
           <span className="min-w-0 flex-1 leading-snug">{toast.text}</span>
           {toast.actions?.map((a) => (
             <button

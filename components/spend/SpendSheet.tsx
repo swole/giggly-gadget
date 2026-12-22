@@ -238,7 +238,7 @@ export function SpendSheet({
             void saveAmount();
           }}
         >
-          <label className="flex items-baseline gap-2 rounded-2xl bg-page px-4 py-3">
+          <label className="amount flex items-baseline gap-2 rounded-2xl bg-page px-4 py-3">
             <span className="text-2xl font-semibold text-muted">S$</span>
             <input
               autoFocus

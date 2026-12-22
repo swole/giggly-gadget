@@ -43,17 +43,17 @@ export async function POST(req: NextRequest) {
   }
   const supa = supabaseAdmin();
 
-  const mealRow = async () =>
-    plannedMealId ? (await supa.from("planned_meals").select("id, cooked_at").eq("id", plannedMealId).maybeSingle()).data : null;
+  const found = plannedMealId ? await supa.from("planned_meals").select("id, cooked_at").eq("id", plannedMealId).maybeSingle() : null;
+  if (found?.error) return NextResponse.json({ error: found.error.message }, { status: 500 }); // guessing here logs a cook twice
+  const meal = (found?.data ?? null) as { id: number; cooked_at: string | null } | null;
 
   if (body.undo) {
     // 1. drop this meal's cook. cook_log has no planned-meal column, so it is the first one
     //    logged from the moment the meal was stamped (less a little for two clocks). A meal
     //    that is not cooked has none, and an older cook of the dish must not go in its place.
-    const meal = await mealRow();
     if (plannedMealId && !meal?.cooked_at) return NextResponse.json({ ok: true, undone: true, already: true });
     let q = supa.from("cook_log").select("id").eq("recipe_id", body.recipe_id);
-    if (meal?.cooked_at) q = q.gte("cooked_at", new Date(Date.parse(meal.cooked_at as string) - 60_000).toISOString());
+    if (meal?.cooked_at) q = q.gte("cooked_at", new Date(Date.parse(meal.cooked_at) - 60_000).toISOString());
     const { data: own } = await q.order("cooked_at", { ascending: !!meal }).limit(1).maybeSingle();
     if (own?.id) await supa.from("cook_log").delete().eq("id", own.id);
     // 2. clear the planned meal
@@ -83,7 +83,6 @@ export async function POST(req: NextRequest) {
 
   // Stamp the planned meal first, and only if nobody has: whoever stamps it logs the cook,
   // so two phones or two taps make one row.
-  const meal = await mealRow();
   if (meal) {
     const { data: stamped, error } = await supa
       .from("planned_meals")

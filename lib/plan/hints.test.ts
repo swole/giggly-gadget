@@ -15,6 +15,23 @@ describe("prepHints", () => {
     expect(prepHints("5. **Marinate** — submerge eggs, refrigerate 4+ hours (overnight is best).")).toEqual(["Marinate, submerge eggs, refrigerate 4+ hours (overnight is best)."]);
     expect(prepHints("1. **Cold proof** — refrigerate overnight (8-12 hours).")).toEqual(["Cold proof, refrigerate overnight (8-12 hours)."]);
   });
+  test("the night before counts whatever the verb, and so do days, 8h and frozen things", () => {
+    for (const s of [
+      "Take the pork ribs out of the freezer the night before.",
+      "Salt the chicken the night before and leave it uncovered.",
+      "Cover and leave overnight.",
+      "If frozen, defrost the salmon first.",
+      "Marinate the ribs overnight, the flavour is better.",
+      "Marinate for 1 day.",
+      "Soak the chickpeas for 8h.",
+      "Soak the chickpeas for eight to ten hours.",
+    ])
+      expect(prepHints(`1. ${s}`)).toEqual([s]);
+  });
+  test("how long it keeps is not a job", () => {
+    for (const s of ["Storage: up to 5 days in the fridge.", "Fridge 4 days, freezer 3 months.", "It keeps overnight in the fridge.", "Make up to 1 day in advance and keep chilled.", "Cook from frozen, no need to defrost."])
+      expect(prepHints(`1. ${s}`)).toEqual([]);
+  });
   test("Sunday batch jobs count; same-day pressing does not", () => {
     expect(prepHints("1. NAMUL, make this on Sunday. Blanch the spinach.\n2. Press the tofu, cube it and sear it.")).toEqual(["NAMUL, make this on Sunday."]);
   });

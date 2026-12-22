@@ -135,8 +135,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline: 3px solid var(--color-brand);
   outline-offset: 2px;
 }
-/* On the enamel, blue would vanish. */
-.enamel :focus-visible { outline-color: var(--color-yolk); }
+/* On the enamel and on ink, blue would vanish. */
+.enamel :focus-visible, .on-ink :focus-visible { outline-color: var(--color-yolk); }
+.enamel .bg-card :focus-visible { outline-color: var(--color-brand); }
+/* Inside a clipped, coloured card: drawn inwards, in the card's own ink. */
+.ring-inside :focus-visible { outline-color: currentcolor; outline-offset: -5px; }
+.amount:focus-within { box-shadow: inset 0 0 0 2px var(--color-brand); }
 
 .field {
   width: 100%;

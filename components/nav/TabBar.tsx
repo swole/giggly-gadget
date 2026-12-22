@@ -86,7 +86,7 @@ export function TabBar() {
                 key={t.href}
                 href={t.href}
                 prefetch
-                onClick={() => setTapped(i)}
+                onClick={(e) => !(e.metaKey || e.ctrlKey || e.shiftKey) && setTapped(i)}
                 aria-current={i === here ? "page" : undefined}
                 className={`relative flex min-h-[3.75rem] flex-1 flex-col items-center justify-start gap-0.5 pt-2.5 text-xs transition-colors ${
                   on ? "font-bold text-ink" : "font-medium text-muted hover:text-ink"

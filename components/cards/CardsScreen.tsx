@@ -58,7 +58,7 @@ export function CardsScreen() {
         ) : (
           <ul className="space-y-3">
             {cards.map((card) => (
-              <li key={card.id} className="flex items-stretch overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-card)]" style={{ background: card.accent, color: card.accentInk }}>
+              <li key={card.id} className="ring-inside flex items-stretch overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-card)]" style={{ background: card.accent, color: card.accentInk }}>
                 <button onClick={() => setOpen(card)} className="flex min-w-0 flex-1 items-center gap-3 px-5 py-4 text-left">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xl font-semibold leading-tight">{card.name}</span>
@@ -104,7 +104,7 @@ function Remove({ label, name, onRemove }: { label: string; name: string; onRemo
     return () => clearTimeout(t);
   }, [sure]);
   return (
-    <button onClick={() => (sure ? onRemove() : setSure(true))} onBlur={() => setSure(false)} aria-label={`${label} ${name}`} className="flex w-24 shrink-0 flex-col items-center justify-center gap-1 bg-black/20 text-sm font-semibold">
+    <button onClick={() => (sure ? onRemove() : setSure(true))} onBlur={() => setSure(false)} aria-label={sure ? `Sure? ${label} ${name}` : `${label} ${name}`} className="flex w-24 shrink-0 flex-col items-center justify-center gap-1 bg-black/20 text-sm font-semibold">
       <TrashIcon size={22} />
       {sure ? "Sure?" : label}
     </button>

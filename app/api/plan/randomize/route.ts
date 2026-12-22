@@ -43,7 +43,7 @@ function parseFilters(f: RollFilters | undefined): RollFilters {
  * POST /api/plan/randomize — themed random fill.
  * Scope is a set of day+slot cells; only empty cells are filled (mode "replace" clears
  * un-cooked meals in scope first; replace_ids re-rolls exactly those rows). Cooked
- * meals are never touched.
+ * meals and days already gone are never touched.
  */
 export async function POST(req: NextRequest) {
   const denied = plannerGate(req);
@@ -58,14 +58,12 @@ export async function POST(req: NextRequest) {
   const weekOf = weekMondayOf(body.week_of);
   const dates = weekDates(weekOf);
 
-  const scopeDays = (() => {
-    if (Array.isArray(body.days)) {
-      const ds = body.days.filter((d) => isValidYmd(d) && dates.includes(d));
-      return ds.length > 0 ? ds : null;
-    }
-    return body.include_sunday ? dates : dates.slice(0, 6);
-  })();
-  if (!scopeDays) return NextResponse.json({ error: "days must fall inside the week" }, { status: 400 });
+  // The plan is also the record of what was eaten, so days already gone are left alone.
+  const today = todayInTz();
+  const asked = Array.isArray(body.days) ? body.days.filter((d) => isValidYmd(d) && dates.includes(d)) : body.include_sunday ? dates : dates.slice(0, 6);
+  if (asked.length === 0) return NextResponse.json({ error: "days must fall inside the week" }, { status: 400 });
+  const scopeDays = asked.filter((d) => d >= today);
+  if (scopeDays.length === 0 && !Array.isArray(body.replace_ids)) return NextResponse.json({ error: "Those days have gone. Roll a day that is still to come." }, { status: 400 });
 
   const scopeSlots = (() => {
     if (Array.isArray(body.slots)) {
@@ -107,7 +105,9 @@ export async function POST(req: NextRequest) {
   } else {
     const inScope = (m: PlannedMeal) => scopeDays.includes(m.planned_for) && (scopeSlots as string[]).includes(m.slot);
     if (mode === "replace") {
-      const toRemove = meals.filter((m) => inScope(m) && m.cooked_at === null);
+      // A mealtime with something cooked in it stays whole.
+      const cooked = new Set(meals.filter((m) => m.cooked_at !== null).map((m) => `${m.planned_for}|${m.slot}`));
+      const toRemove = meals.filter((m) => inScope(m) && !cooked.has(`${m.planned_for}|${m.slot}`));
       if (toRemove.length > 0) {
         const { error } = await supa.from("planned_meals").delete().in("id", toRemove.map((m) => m.id));
         if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
     keepMeals: meals
       .filter((m): m is PlannedMeal & { recipe_id: string } => m.recipe_id !== null)
       .map((m) => ({ recipe_id: m.recipe_id, slot: m.slot, leftover_of: m.leftover_of })),
-    today: todayInTz(),
+    today,
   });
 
   let added: PlannedMeal[] = [];
@@ -152,7 +152,10 @@ export async function POST(req: NextRequest) {
         })),
       )
       .select("*");
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      if (removed > 0) scheduleGroceryRebuild(weekOf);
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
     added = (data ?? []) as PlannedMeal[];
   }
 

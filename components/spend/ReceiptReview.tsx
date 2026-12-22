@@ -72,17 +72,24 @@ export function ReceiptReview({
       title="Check the receipt"
       onClose={onClose}
       footer={
-        <div className="flex gap-3">
-          <button onClick={onBack} className="btn btn-quiet">
-            Back
-          </button>
-          <button onClick={submit} disabled={busy || !total} className="btn btn-primary flex-1">
-            {busy ? "Saving" : total ? `Save ${formatSgd(total)}` : "Save"}
-          </button>
-        </div>
+        <>
+          {error && (
+            <p className="mb-2 text-[15px] text-chilli" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-3">
+            <button onClick={onBack} className="btn btn-quiet">
+              Back
+            </button>
+            <button onClick={submit} disabled={busy || !total} className="btn btn-primary flex-1">
+              {busy ? "Saving" : total ? `Save ${formatSgd(total)}` : "Save"}
+            </button>
+          </div>
+        </>
       }
     >
-      <label className="flex items-baseline gap-2 rounded-2xl bg-page px-4 py-3">
+      <label className="amount flex items-baseline gap-2 rounded-2xl bg-page px-4 py-3">
         <span className="text-xl font-semibold text-muted">S$</span>
         <input
           value={amount}
@@ -148,7 +155,6 @@ export function ReceiptReview({
           {total !== null && linesDisagree(sum, total) ? `, but the total says ${formatSgd(total)}.` : "."}
         </p>
       )}
-      {error && <p className="mt-3 text-[15px] text-chilli">{error}</p>}
     </Sheet>
   );
 }

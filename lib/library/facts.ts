@@ -1,14 +1,21 @@
 import { statusOf } from "./status";
 import type { LibraryRecipe } from "./types";
 
-/** What this phone changed about a recipe, and when. */
+/** What this phone changed about a recipe. */
 export type Fact = { want_to_try?: boolean; rating?: number | null; removed?: boolean };
-export type Facts = Record<string, Fact & { at: number }>;
+/** Each with its own time: rating a dish today must not bring back last week's pin. */
+type Dated = { [K in keyof Fact]?: { value: Fact[K]; at: number } };
+export type Facts = Record<string, Dated>;
+
+export function withFact(facts: Facts, id: string, patch: Fact, at: number): Facts {
+  const dated = Object.fromEntries(Object.entries(patch).map(([k, value]) => [k, { value, at }])) as Dated;
+  return { ...facts, [id]: { ...facts[id], ...dated } };
+}
 
 /** A fact speaks only for pages the server sent before it. Anything newer already knows, and may know better. */
 export function factFor(facts: Facts, id: string, fetchedAt: number): Fact | null {
-  const f = facts[id];
-  return f && f.at > fetchedAt ? f : null;
+  const live = Object.entries(facts[id] ?? {}).filter(([, f]) => f && f.at > fetchedAt);
+  return live.length > 0 ? (Object.fromEntries(live.map(([k, f]) => [k, f!.value])) as Fact) : null;
 }
 
 export function applyFacts(rs: LibraryRecipe[], facts: Facts, fetchedAt: number): LibraryRecipe[] {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { isValidYmd, weekDates, weekMondayOf } from "@/lib/week";
+import { isValidYmd, todayInTz, weekDates, weekMondayOf } from "@/lib/week";
 import { plannerGate } from "@/lib/role.server";
 import { scheduleGroceryRebuild } from "@/lib/grocery/auto-build";
 
@@ -8,8 +8,8 @@ export const runtime = "nodejs";
 
 /**
  * POST /api/plan/clear { week_of } → { removed, kept_cooked }
- * Blanks the week: removes every un-cooked planned meal. Cooked meals stay —
- * they are the household's record of what was actually eaten.
+ * Blanks the week from today on: removes every un-cooked planned meal. Cooked meals
+ * and days already gone stay, because the plan is the record of what was eaten.
  */
 export async function POST(req: NextRequest) {
   const denied = plannerGate(req);
@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
   const { data: removedRows, error } = await supa
     .from("planned_meals")
     .delete()
+    .gte("planned_for", todayInTz())
     .gte("planned_for", dates[0])
     .lte("planned_for", dates[6])
     .is("cooked_at", null)

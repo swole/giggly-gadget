@@ -33,6 +33,7 @@ export function CookedEgg({
   useEffect(() => {
     if (seen.current === cookedAt) return;
     seen.current = cookedAt;
+    setError(null);
     // the live row has caught up with the tap
     setTapped(null);
   }, [cookedAt]);
@@ -41,6 +42,7 @@ export function CookedEgg({
     // A second tap while the first is on its way would send "cooked" and "not cooked" together.
     if (saving.current) return;
     saving.current = true;
+    const before = seen.current;
     setTapped(next);
     setError(null);
     try {
@@ -59,6 +61,8 @@ export function CookedEgg({
     }
     saving.current = false;
     if (failed) {
+      // The live row moved meanwhile: it was saved and only the reply got lost.
+      if (seen.current !== before) return setTapped(null);
       setTapped(!next);
       setError(failed);
     } else onChange?.(next, () => void save(!next));
