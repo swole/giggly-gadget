@@ -14,11 +14,12 @@ import { eatersFactor, parseEaters } from "@/lib/portions";
 import { isPlanner } from "@/lib/role";
 import { detectVideo } from "@/lib/extract/video";
 import { statusOf, timesLabel, type PlanStats } from "@/lib/library/status";
-import { DAY_LONG, addDays, formatWeekLabel, isoDow, todayInTz } from "@/lib/week";
+import { spokenDay, todayInTz } from "@/lib/week";
 import { useRole } from "@/components/role/RoleProvider";
 import { PlanThisButton } from "@/components/plan/PlanThisSheet";
 import { canGoBack } from "@/lib/nav/back";
 import { useFact } from "@/components/library/facts";
+import { DeleteRecipe } from "@/components/library/DeleteRecipe";
 import { PinButton } from "@/components/library/PinButton";
 import { CookNote } from "@/components/kitchen/CookNote";
 import { EggEdge } from "@/components/ui/PageHead";
@@ -85,7 +86,10 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
           <button onClick={back} className="icon-btn btn-glass" aria-label="Back">
             <ChevronLeftIcon size={24} />
           </button>
-          <PinButton id={recipe.id} title={recipe.title} initial={recipe.want_to_try} fetchedAt={fetchedAt} variant="button" className="btn-sm !min-h-11" />
+          <div className="flex items-center gap-2">
+            {curator && <DeleteRecipe id={recipe.id} title={recipe.title} imageUrl={recipe.image_url} stats={stats} onGone={back} />}
+            <PinButton id={recipe.id} title={recipe.title} initial={recipe.want_to_try} fetchedAt={fetchedAt} variant="button" className="btn-sm !min-h-11" />
+          </div>
         </div>
         <EggEdge />
       </header>
@@ -171,7 +175,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Pr
 /** "Planned 7 times, last on Friday 12 Dec". The one place the count is spelled out. */
 function History({ stats, status }: { stats: PlanStats; status: "new" | "tried" | "goto" }) {
   const today = todayInTz();
-  const day = (d: string) => (d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : d === addDays(today, -1) ? "yesterday" : `on ${DAY_LONG[isoDow(d)]} ${formatWeekLabel(d)}`);
+  const day = (d: string) => spokenDay(d, today);
   const times = timesLabel(stats.times);
   const bits =
     status === "new"

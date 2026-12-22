@@ -57,7 +57,7 @@ export function SortDeck({ cards, fetchedAt }: { cards: DeckCard[]; fetchedAt: n
     window.setTimeout(() => {
       const kept = readKept();
       if (choice === "keep") writeKept(kept.add(c.id));
-      const saving = choice === "no" ? removeRecipe(c.id) : choice === "pin" ? pinRecipe(c.id, true) : Promise.resolve(null);
+      const saving = choice === "no" ? removeRecipe(c.id, { untriedOnly: true }) : choice === "pin" ? pinRecipe(c.id, true) : Promise.resolve(null);
       void saving.then((err) => {
         if (!err) return;
         setError(`${c.title}: ${err}`);

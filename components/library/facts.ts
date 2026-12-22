@@ -40,14 +40,17 @@ export function useFact(id: string, fetchedAt: number): Fact | null {
   return factFor(useFacts(fetchedAt), id, fetchedAt);
 }
 
-async function send(url: string, method: string, body?: unknown): Promise<string | null> {
+async function send(url: string, method: string, body?: unknown, onOk?: (json: unknown) => void): Promise<string | null> {
   try {
     const res = await fetch(url, {
       method,
       headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (res.ok) return null;
+    if (res.ok) {
+      onOk?.(await res.json().catch(() => null));
+      return null;
+    }
     const j = (await res.json().catch(() => ({}))) as { error?: string };
     return j.error ?? "That did not save. Try again.";
   } catch {
@@ -67,15 +70,22 @@ export function rateRecipe(id: string, value: number | null, before: number | nu
   return saveLatest(`rate:${id}`, value, before, (v) => send(`/api/recipes/${id}/rating`, "POST", { value: v ?? 0 }), (v) => setFact(id, { rating: v }));
 }
 
-export async function removeRecipe(id: string): Promise<string | null> {
+/** What the server needs to put a deleted recipe's meals back, kept until this tab closes. */
+const undoOf = new Map<string, unknown>();
+
+/** `untriedOnly` refuses a dish that turns out to have been planned: for a list that shows no dates. */
+export async function removeRecipe(id: string, { untriedOnly = false } = {}): Promise<string | null> {
   setFact(id, { removed: true });
-  const err = await send(`/api/recipes/${id}`, "DELETE");
+  const err = await send(`/api/recipes/${id}${untriedOnly ? "?untried=1" : ""}`, "DELETE", undefined, (json) => {
+    const undo = (json as { undo?: unknown } | null)?.undo;
+    if (undo) undoOf.set(id, undo);
+  });
   setFact(id, { removed: !err });
   return err;
 }
 
 export async function restoreRecipe(id: string, imageUrl: string | null): Promise<string | null> {
-  const err = await send(`/api/recipes/${id}`, "PUT", { image_url: imageUrl });
+  const err = await send(`/api/recipes/${id}`, "PUT", { image_url: imageUrl, undo: undoOf.get(id) });
   if (!err) setFact(id, { removed: false });
   return err;
 }

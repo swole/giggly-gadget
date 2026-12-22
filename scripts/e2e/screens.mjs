@@ -322,6 +322,64 @@ const tests = {
     check('Back lights the page it returns to', !!lit?.startsWith('Kitchen'), lit)
     await p.close()
   },
+  async 'recipe page: deleting asks first, and Undo stays up'() {
+    const undo = { kept: [1], meals: [], cooks: [], last_made: null }
+    const sent = []
+    let gone = false
+    let asked2 = 0
+    const p = await phone('johnny', [
+      ['DELETE', '/api/recipes/', (_, r) => (sent.push(['DELETE', r.url()]), (gone = true), { body: { ok: true, undo }, delay: 300 })],
+      ['PUT', '/api/recipes/', (body) => (sent.push(['PUT', body]), (gone = false), { body: { ok: true }, delay: 300 })],
+      // The list is asked for again on the way back; a server that deleted the dish would leave it out.
+      ['GET', '/api/library', async () => {
+        const a = await (await fetch(BASE + '/api/library', { headers: { cookie: 'gg_role=johnny' } })).json()
+        asked2++
+        return { body: { ...a, recipes: a.recipes.filter((x) => !gone || !href.endsWith(x.id)) }, delay: 1500 }
+      }],
+    ])
+    await p.go('/recipes?show=goto')
+    const seen = () => p.page.evaluate((h) => !!document.querySelector(`main a[href^="${h}"]`), href)
+    const href = await p.page.evaluate(() => document.querySelector('main a[href^="/recipes/"]:not([href="/recipes/sort"])').getAttribute('href'))
+    const open = async () => {
+      await p.page.evaluate((h) => document.querySelector(`main a[href^="${h}"]`).click(), href)
+      await p.page.waitForFunction(() => /^\/recipes\/[0-9a-f-]{36}/.test(location.pathname) && document.querySelector('[aria-label^="Delete "]'), { timeout: 15000 })
+      await sleep(800)
+    }
+    const sheet = () => p.page.evaluate(() => document.querySelector('[role=dialog]')?.innerText ?? '')
+    await open()
+    await p.tap('Delete ', 'main button')
+    await sleep(500)
+    const asked = await sheet()
+    check('it asks, and says past weeks keep the name', asked.includes('Delete this recipe?') && asked.includes('Past weeks keep its name') && sent.length === 0, asked.replace(/\s+/g, ' ').slice(0, 200))
+    await p.tap('Keep it', '[role=dialog] button')
+    await sleep(400)
+    check('Keep it changes nothing', (await sheet()) === '' && sent.length === 0)
+    await p.tap('Delete ', 'main button')
+    await sleep(400)
+    await p.tap('Delete', '[role=dialog] button')
+    await p.tap('Delet', '[role=dialog] button')
+    await sleep(900)
+    check('deleted once', (await sheet()).includes('Recipe deleted') && sent.length === 1, JSON.stringify(sent))
+    await p.tap('Undo', '[role=dialog] button')
+    await sleep(900)
+    check('Undo hands back what the server gave', (await sheet()) === '' && JSON.stringify(sent[1]?.[1]?.undo) === JSON.stringify(undo), JSON.stringify(sent[1]))
+    await p.tap('Delete ', 'main button')
+    await sleep(400)
+    await p.tap('Delete', '[role=dialog] button')
+    await sleep(900)
+    await p.tap('Done', '[role=dialog] button')
+    await p.page.waitForFunction(() => location.pathname === '/recipes' && document.querySelector('[role=tab]'), { timeout: 15000 })
+    await sleep(500)
+    check('Done returns to the list, without the dish', !(await seen()), await p.page.evaluate(() => location.href))
+    await sleep(3000)
+    check('and it stays away once the list is asked for again', !(await seen()) && asked2 > 0, `${asked2} reads`)
+    check('no page errors', p.errors.length === 0, p.errors.join(' '))
+    await p.close()
+    const h = await phone('helper')
+    await h.go(href)
+    check('the cook has no bin', !(await h.page.evaluate(() => document.querySelector('[aria-label^="Delete "]'))))
+    await h.close()
+  },
   async 'a helper is not handed the household’s opinions'() {
     const p = await phone('helper')
     const html = await (await fetch(`${BASE}/recipes?q=lydia`, { headers: { cookie: 'gg_role=helper' } })).text()

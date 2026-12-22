@@ -117,3 +117,11 @@ export function serverNow(): number {
 export function laterDate(a: string | null | undefined, b: string | null | undefined): string | null {
   return !a ? (b ?? null) : !b || a > b ? a : b;
 }
+
+/** "today", "tomorrow", "yesterday" or "on Friday 25 Dec". */
+export function spokenDay(d: string, today: string): string {
+  if (d === today) return "today";
+  if (d === addDays(today, 1)) return "tomorrow";
+  if (d === addDays(today, -1)) return "yesterday";
+  return `on ${DAY_LONG[isoDow(d)]} ${formatWeekLabel(d)}`;
+}
