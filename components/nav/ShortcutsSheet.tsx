@@ -16,8 +16,8 @@ export function ShortcutsSheet({ tabs, personLabel, onClose }: { tabs: { label: 
     [["?"], "This card"],
   ];
   return (
-    <Sheet title="Keyboard" onClose={onClose}>
-      <dl className="divide-y divide-line-soft" data-hotkeys="passthrough">
+    <Sheet title="Keyboard" onClose={onClose} hotkeys="passthrough">
+      <dl className="divide-y divide-line-soft">
         {rows.map(([keys, label]) => (
           <div key={label} className="flex items-center justify-between gap-4 py-2.5">
             <dt className="text-[15px] text-body">{label}</dt>

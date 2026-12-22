@@ -10,10 +10,10 @@ describe("hotkeyAction", () => {
     expect(hotkeyAction(press("7"), 5)).toBeNull();
   });
 
-  it("shifts the numbering for the helper's three tabs", () => {
-    expect(hotkeyAction(press("3"), 3)).toEqual({ kind: "tab", index: 2 });
-    expect(hotkeyAction(press("4"), 3)).toEqual({ kind: "person" });
-    expect(hotkeyAction(press("5"), 3)).toBeNull();
+  it("shifts the numbering for the helper's four tabs", () => {
+    expect(hotkeyAction(press("4"), 4)).toEqual({ kind: "tab", index: 3 });
+    expect(hotkeyAction(press("5"), 4)).toEqual({ kind: "person" });
+    expect(hotkeyAction(press("6"), 4)).toBeNull();
   });
 
   it("opens help on ?, however the keyboard reports it", () => {

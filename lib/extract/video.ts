@@ -70,6 +70,21 @@ export function firstUrlIn(text: string | null | undefined): string | null {
   return m ? m[0].replace(/[.,;:!?]+$/, "") : null;
 }
 
+/**
+ * What a pasted box means. A link is a link even with a title or a "check this out" around it,
+ * because the page behind it says more than the words do; several lines, or a lot of text,
+ * is the recipe itself with a link somewhere in it. A bare "site.com/dish" counts too.
+ */
+export function linkIn(text: string): string | null {
+  const t = text.trim();
+  const u = firstUrlIn(t);
+  if (u) {
+    const rest = t.replace(u, "").trim();
+    return rest.length < 200 && rest.split(/\n+/).filter((l) => l.trim()).length <= 2 ? u : null;
+  }
+  return /^(?:[a-z0-9-]+\.)+[a-z]{2,}\/\S+$/i.test(t) ? `https://${t}` : null;
+}
+
 /** Human label for the Add screen. */
 export function platformLabel(p: VideoRef["platform"]): string {
   return p === "youtube" ? "YouTube" : p === "tiktok" ? "TikTok" : p === "instagram" ? "Instagram" : "Facebook";

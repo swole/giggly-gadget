@@ -7,9 +7,28 @@ import {
   detectVideo,
   extractPlayerResponse,
   firstUrlIn,
+  linkIn,
   pickCaptionTrack,
   tiktokDetailFrom,
 } from "./video";
+
+describe("linkIn", () => {
+  const url = "https://www.recipetineats.com/thai-basil-chicken/";
+  test("a link on its own, or with a title around it", () => {
+    expect(linkIn(url)).toBe(url);
+    expect(linkIn(`Thai Basil Chicken Stir Fry (Pad Krapow Gai), ready in 15 minutes | RecipeTin Eats ${url}`)).toBe(url);
+    expect(linkIn(`Check out this recipe I found for dinner on Saturday\n\n${url}`)).toBe(url);
+  });
+  test("a recipe that mentions a link stays text", () => {
+    expect(linkIn(`Thai Basil Chicken\n500 g chicken\n1 bunch basil\nFry it.\n${url}`)).toBeNull();
+    expect(linkIn(`${"Fry the garlic until golden, then add the chicken. ".repeat(6)}${url}`)).toBeNull();
+  });
+  test("an address typed without https", () => {
+    expect(linkIn("recipetineats.com/thai-basil-chicken")).toBe("https://recipetineats.com/thai-basil-chicken");
+    expect(linkIn("salt and pepper")).toBeNull();
+    expect(linkIn("1/2 cup")).toBeNull();
+  });
+});
 
 describe("detectVideo", () => {
   test("youtube watch / short / shorts / embed / mobile / music", () => {

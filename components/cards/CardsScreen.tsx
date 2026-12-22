@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ScanPanel } from "./ScanPanel";
 import { groupDigits } from "@/lib/cards/catalog";
 import {
@@ -62,7 +62,7 @@ export function CardsScreen() {
                 <button onClick={() => setOpen(card)} className="flex min-w-0 flex-1 items-center gap-3 px-5 py-4 text-left">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xl font-semibold leading-tight">{card.name}</span>
-                    {card.where && <span className="block truncate text-sm opacity-80">{card.where}</span>}
+                    {card.where && <span className="block truncate text-sm">{card.where}</span>}
                     <span className="mt-3 block truncate text-lg font-medium tabular-nums tracking-wide">{card.display}</span>
                   </span>
                   {!editing && <ChevronRightIcon size={22} className="shrink-0 opacity-80" />}
@@ -95,9 +95,14 @@ export function CardsScreen() {
   );
 }
 
-/** Asks once in place, so a stray tap never loses a card. */
+/** Asks once in place, so a stray tap never loses a card. The question goes away by itself: a tapped button never blurs on an iPhone. */
 function Remove({ label, name, onRemove }: { label: string; name: string; onRemove: () => void }) {
   const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
   return (
     <button onClick={() => (sure ? onRemove() : setSure(true))} onBlur={() => setSure(false)} aria-label={`${label} ${name}`} className="flex w-24 shrink-0 flex-col items-center justify-center gap-1 bg-black/20 text-sm font-semibold">
       <TrashIcon size={22} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { XIcon } from "@/components/icons";
 
@@ -12,6 +12,7 @@ export function Sheet({
   children,
   footer,
   size = "md",
+  hotkeys,
 }: {
   title: React.ReactNode;
   sub?: React.ReactNode;
@@ -20,15 +21,20 @@ export function Sheet({
   /** Stays put while the body scrolls. */
   footer?: React.ReactNode;
   size?: "md" | "lg";
+  /** "passthrough" leaves the tab-bar number keys working behind the sheet (useNavHotkeys). */
+  hotkeys?: "passthrough";
 }) {
+  const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
   }, [onClose]);
 
+  // Read while rendering: an autoFocus field inside has already taken focus by the first effect.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
@@ -41,11 +47,31 @@ export function Sheet({
       document.body.style.overflow = overflow;
       before?.focus?.({ preventScroll: true });
     };
+  }, [before]);
+
+  // A phone keypad covers a fixed sheet's foot, and Save with it. Lift the sheet by its height.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => {
+      const hidden = vv.scale > 1.01 ? 0 : window.innerHeight - vv.height - vv.offsetTop;
+      root.current?.style.setProperty("--keypad", `${hidden > 80 ? Math.round(hidden) : 0}px`);
+    };
+    fit();
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+    };
   }, []);
 
   return createPortal(
     <div
-      className="animate-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-ink/45 sm:items-center sm:p-6"
+      ref={root}
+      data-hotkeys={hotkeys}
+      className="animate-fade-in fixed inset-x-0 top-0 z-[70] flex items-end justify-center bg-ink/45 sm:items-center sm:p-6"
+      style={{ bottom: "var(--keypad, 0px)" }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -54,7 +80,7 @@ export function Sheet({
       <div
         ref={panel}
         tabIndex={-1}
-        className={`animate-slide-up flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[1.75rem] bg-card shadow-[var(--shadow-sheet)] outline-none sm:rounded-[1.75rem] ${size === "lg" ? "max-w-2xl" : "max-w-lg"}`}
+        className={`animate-slide-up flex max-h-[calc(88dvh-var(--keypad,0px))] w-full flex-col overflow-hidden rounded-t-[1.75rem] bg-card shadow-[var(--shadow-sheet)] outline-none sm:rounded-[1.75rem] ${size === "lg" ? "max-w-2xl" : "max-w-lg"}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3 px-5 pb-3 pt-5">

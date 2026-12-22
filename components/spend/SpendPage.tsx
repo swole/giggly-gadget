@@ -11,6 +11,7 @@ import { addDays, formatDayLong, formatWeekLabel, formatWeekRange } from "@/lib/
 import { useRole } from "@/components/role/RoleProvider";
 import { expenseCents, itemCents, paidWithLabel, tickedWithoutReceipt, totalsByShop, weekTotal } from "@/lib/spend/summary";
 import { useExpenses } from "@/lib/spend/useExpenses";
+import { useStale } from "@/components/ui/useStale";
 import { SPEND_SHOPS, SPEND_SHOP_LABEL, type Expense, type SpendShop, type SpendState } from "@/lib/spend/types";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ShopIcon } from "@/components/icons";
 import { PageHead } from "@/components/ui/PageHead";
@@ -22,13 +23,17 @@ export function SpendPage({
   initial,
   rows,
   trend,
+  fetchedAt,
 }: {
   initial: SpendState;
+  /** serverNow() of the page, so a copy from the router's memory refetches. */
+  fetchedAt: number;
   rows: GroceryRow[];
   trend: { week_of: string; cents: number }[];
 }) {
   const role = useRole();
   const spend = useExpenses(initial);
+  useStale(fetchedAt, () => void spend.refresh());
   const week = initial.week_of;
   const [open, setOpen] = useState<number | null>(null);
   const [sheetShop, setSheetShop] = useState<SpendShop | null>(null);

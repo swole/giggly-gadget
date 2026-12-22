@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { CUISINES, DIFFICULTIES, MEAL_TYPES, TAGS, type RecipeDraft, type ExtractSource } from "@/lib/recipe-draft";
 import { parseIngredient } from "@/lib/ingredients/parse";
 import { downscaleImage } from "@/lib/image-downscale";
-import { detectVideo, firstUrlIn, platformLabel } from "@/lib/extract/video";
+import { detectVideo, linkIn, platformLabel } from "@/lib/extract/video";
 import { isPlanner } from "@/lib/role";
 import type { RecipeSource } from "@/lib/notion-writer";
 import { useRole } from "@/components/role/RoleProvider";
@@ -33,12 +33,6 @@ export type ExtractMedia = {
 };
 
 const sectionHead = "text-base font-semibold text-ink";
-
-/** A box holding just a link is a link; anything longer is the recipe itself. */
-function linkIn(t: string): string | null {
-  const u = firstUrlIn(t);
-  return u && t.replace(u, "").trim().length < 40 ? u : null;
-}
 
 export function AddMealFlow({ initialUrl = null, initialText = null }: { initialUrl?: string | null; initialText?: string | null }) {
   const role = useRole();

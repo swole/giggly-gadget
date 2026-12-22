@@ -92,7 +92,7 @@ export function GroceryList({
   const [subFor, setSubFor] = useState<GroceryRow | null>(null);
   const [live, setLive] = useState<"connecting" | "live" | "reconnecting">("connecting");
   const [justTicked, setJustTicked] = useState<number | null>(null);
-  const [doneLine] = useState(() => DONE_LINES[Math.floor(Math.random() * DONE_LINES.length)]);
+  const [doneLine] = useState(() => DONE_LINES[Number(week.slice(-2)) % DONE_LINES.length]);
   // Money: the chip on each shop heading, the sheet it opens, and what is owed back.
   const money = useExpenses(spend);
   const [spendSheet, setSpendSheet] = useState<SpendShop | null>(null);
@@ -105,7 +105,11 @@ export function GroceryList({
     } catch {}
   }
 
-  useStale(fetchedAt, () => void refetch());
+  // Money comes back stale as well: an amount logged a minute ago must not look unlogged.
+  useStale(fetchedAt, () => {
+    void refetch();
+    void money.refresh();
+  });
 
   useEffect(() => {
     const supa = supabaseBrowser();
@@ -273,13 +277,13 @@ export function GroceryList({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ week_of: week }),
       });
+      setMore(false); // the toast sits under an open sheet
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
         show({ text: j.error ?? "Could not rebuild the list. Try again." });
       } else {
         const info = (await res.json()) as BuildInfo;
         await refetch(); // Realtime delivers the rows; refetch anyway in case the socket was asleep.
-        setMore(false);
         const gaps = info.recipes_without_ingredients;
         show({
           text:
@@ -291,6 +295,7 @@ export function GroceryList({
         });
       }
     } catch {
+      setMore(false);
       show({ text: "No connection. Try again." });
     } finally {
       setBuilding(false);
@@ -718,7 +723,7 @@ function GroceryRowItem({ row, justTicked, onToggle, onMenu }: { row: GroceryRow
         <span
           aria-hidden
           className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[0.6rem] transition-colors ${
-            row.checked ? `bg-leaf text-white ${justTicked ? "animate-tick-in" : ""}` : "text-transparent shadow-[inset_0_0_0_2px_#8ea2de]"
+            row.checked ? `bg-leaf text-white ${justTicked ? "animate-tick-in" : ""}` : "text-transparent shadow-[inset_0_0_0_2px_#7588cc]"
           }`}
         >
           <CheckIcon size={18} />

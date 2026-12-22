@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
         if (info.linked_recipe) {
           warnings.push(`Used the written recipe the video links to (${new URL(info.linked_recipe.url).hostname.replace(/^www\./, "")}).`);
         } else if (!info.description && !info.transcript) {
-          warnings.push("Only the video title was readable, so the amounts are estimates. Check them against the video.");
+          warnings.push("Only the video title was readable, so this recipe is a guess. Paste the text from under the video for the real one.");
         } else if (!info.transcript && video.platform === "youtube") {
           warnings.push("Worked from the video description (YouTube does not hand out captions). Amounts it leaves out are estimates. Check against the video.");
         } else if (video.platform === "tiktok") {

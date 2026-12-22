@@ -17,7 +17,7 @@
   --color-ink: #101b4b;
   --color-body: #26315f;
   --color-muted: #515c8a;
-  --color-faint: #66709a;
+  --color-faint: #5b6590;
 
   --color-brand: #1f3fc4;
   --color-brand-deep: #152c91;
@@ -132,9 +132,11 @@ button, a, label, summary { touch-action: manipulation; }
 .icon-btn:active { transform: scale(0.94); }
 
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
-  outline: 3px solid var(--color-yolk);
+  outline: 3px solid var(--color-brand);
   outline-offset: 2px;
 }
+/* On the enamel, blue would vanish. */
+.enamel :focus-visible { outline-color: var(--color-yolk); }
 
 .field {
   width: 100%;

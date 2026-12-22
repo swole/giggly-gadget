@@ -4,7 +4,7 @@ import { SpendPage } from "@/components/spend/SpendPage";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getRole } from "@/lib/role.server";
 import { isPlanner } from "@/lib/role";
-import { currentWeekMonday, isValidYmd, weekMondayOf } from "@/lib/week";
+import { currentWeekMonday, isValidYmd, serverNow, weekMondayOf } from "@/lib/week";
 import { expensesReady, getSpendTrendRows, getSpendWeek } from "@/lib/spend/queries";
 import { trendWeeks } from "@/lib/spend/summary";
 import { EMPTY_OWED } from "@/lib/spend/types";
@@ -38,6 +38,7 @@ export default async function SpendRoute({ searchParams }: { searchParams: Promi
       initial={{ ...spend, ready }}
       rows={(grocery.data ?? []) as GroceryRow[]}
       trend={trendWeeks(trendRows, week, 6)}
+      fetchedAt={serverNow()}
     />
   );
 }

@@ -52,6 +52,7 @@ export function SpendSheet({
   const [receipt, setReceipt] = useState<ReceiptRead | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const cents = parseSgd(amount);
@@ -63,6 +64,7 @@ export function SpendSheet({
     setPaidWith(expense ? expense.paid_with : initialPaidWith);
     setSpentOn(expense ? expense.spent_on : todayInTz());
     setError(null);
+    setSure(false);
     setMode("amount");
   }
 
@@ -87,6 +89,7 @@ export function SpendSheet({
   }
 
   async function saveAmount() {
+    if (busy) return; // Enter twice is one amount
     if (!cents) {
       setError("Type the amount, for example 34.20");
       return;
@@ -267,10 +270,23 @@ export function SpendSheet({
           </button>
         </form>
         {problem}
-        {editing && (
-          <button onClick={() => void removeExpense(editing)} disabled={busy} className="btn btn-ghost mt-3 w-full text-chilli hover:bg-chilli-tint">
+        {editing && !sure && (
+          <button onClick={() => setSure(true)} disabled={busy} className="btn btn-ghost mt-3 w-full text-chilli hover:bg-chilli-tint">
             Remove this {formatSgd(expenseCents(editing))}
           </button>
+        )}
+        {editing && sure && (
+          <div className="mt-4 rounded-2xl bg-chilli-tint p-4">
+            <p className="text-[15px] font-medium text-ink">Remove {formatSgd(expenseCents(editing))}? It can’t be brought back.</p>
+            <div className="mt-3 flex gap-3">
+              <button onClick={() => setSure(false)} className="btn btn-quiet flex-1">
+                Keep it
+              </button>
+              <button onClick={() => void removeExpense(editing)} disabled={busy} className="btn btn-danger flex-1">
+                Remove
+              </button>
+            </div>
+          </div>
         )}
       </Sheet>
     );
@@ -324,7 +340,7 @@ export function SpendSheet({
             Add another
           </button>
           {planner && (
-            <Link href={`/spend?week=${week}`} className="btn btn-quiet flex-1">
+            <Link href={`/spend?week=${week}`} onClick={onClose} className="btn btn-quiet flex-1">
               All spending
             </Link>
           )}

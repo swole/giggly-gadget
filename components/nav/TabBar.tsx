@@ -19,7 +19,13 @@ export function TabBar() {
   const [switching, setSwitching] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   // The tab just tapped lights up at once, before its page has arrived.
-  const [tapped, setTapped] = useState<{ index: number; from: string } | null>(null);
+  const [tapped, setTapped] = useState<number | null>(null);
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    // Arrived somewhere, so the address decides again. Without this, Back would relight the old tap.
+    setLastPath(pathname);
+    setTapped(null);
+  }
 
   // Cook mode is full-screen; no chrome, and it owns arrows + space. No bar (and no
   // hotkeys) until a role is chosen either.
@@ -53,7 +59,7 @@ export function TabBar() {
   if (!showBar) return null;
 
   const here = tabs.findIndex((t) => t.match(pathname));
-  const active = tapped && tapped.from === pathname ? tapped.index : here;
+  const active = tapped ?? here;
 
   return (
     <>
@@ -80,7 +86,7 @@ export function TabBar() {
                 key={t.href}
                 href={t.href}
                 prefetch
-                onClick={() => setTapped({ index: i, from: pathname })}
+                onClick={() => setTapped(i)}
                 aria-current={i === here ? "page" : undefined}
                 className={`relative flex min-h-[3.75rem] flex-1 flex-col items-center justify-start gap-0.5 pt-2.5 text-xs transition-colors ${
                   on ? "font-bold text-ink" : "font-medium text-muted hover:text-ink"

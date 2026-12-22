@@ -31,7 +31,7 @@ export function renderInlineMd(s: string): React.ReactNode[] {
             href={linkMatch[2]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[var(--color-terra)] underline-offset-4 hover:underline"
+            className="text-brand underline underline-offset-4"
           >
             {linkMatch[1]}
           </a>
