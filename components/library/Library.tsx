@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { LibraryRecipe } from "@/lib/library/types";
-import { applyFilters, countFilters, inTab, NO_FILTERS, sortRecipes, viewToQuery, type Filters, type Tab, type View } from "@/lib/library/filter";
+import { applyFilters, countFilters, inTab, NO_FILTERS, parseView, sortRecipes, viewToQuery, type Filters, type Tab, type View } from "@/lib/library/filter";
 import { searchRecipes, searchWords } from "@/lib/library/search";
 import { buildShelves, cuisineCounts, type Shelf } from "@/lib/library/shelves";
 import { PageHead } from "@/components/ui/PageHead";
 import { EmptyState, Yolk } from "@/components/ui/Yolk";
 import { ChevronRightIcon, SearchIcon, SlidersIcon, XIcon } from "@/components/icons";
 import { Die } from "@/components/plan/Die";
-import { applyFacts, useFacts } from "./facts";
+import { applyFacts } from "@/lib/library/facts";
+import { useFacts } from "./facts";
 import { readKept } from "./kept";
 import { DishPlate, DishRow } from "./Dish";
 import { FilterSheet } from "./FilterSheet";
@@ -41,8 +42,9 @@ export function Library({
 }) {
   const router = useRouter();
   const facts = useFacts();
-  const recipes = useMemo(() => applyFacts(fromServer, facts), [fromServer, facts]);
+  const recipes = useMemo(() => applyFacts(fromServer, facts, fetchedAt), [fromServer, facts, fetchedAt]);
   const [view, setView] = useState<View>(planner ? initial : { ...initial, tab: "all" });
+  const address = useSearchParams();
   const [sheet, setSheet] = useState<"filters" | "surprise" | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -53,10 +55,23 @@ export function Library({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The address is where the view lives. Back restores this page as it was first opened, and
+  // the Recipes tab leads to a bare /recipes, so when the two disagree the address is right.
+  const queryOf = (v: View) => viewToQuery(planner ? v : { ...v, tab: "browse" });
+  useEffect(() => {
+    const live = window.location.search;
+    if (window.location.pathname !== "/recipes" || live === queryOf(view)) return;
+    const v = parseView(new URLSearchParams(live));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address moved without us
+    setView(planner ? v : { ...v, tab: "all", filters: { ...v.filters, by: null } });
+    // Only when the address moves: our own edits have already set both.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address]);
+
   function update(patch: Partial<View>) {
     const next = { ...view, ...patch };
     setView(next);
-    window.history.replaceState(null, "", `/recipes${viewToQuery(planner ? next : { ...next, tab: "browse" })}`);
+    window.history.replaceState(null, "", `/recipes${queryOf(next)}`);
   }
   /** Changing what is listed starts the list from its top. */
   function show(patch: Partial<View>) {

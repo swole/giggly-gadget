@@ -89,8 +89,3 @@ export async function getPlanStats(id: string, today: string = todayInTz()): Pro
   const entries = await planEntries();
   return planStats(entries.filter((e) => e.recipe_id === id), today)[id] ?? NO_STATS;
 }
-
-/** The same recipe with the household's opinions taken out: what Shallaine's phone gets. */
-export function cookView(r: LibraryRecipe): LibraryRecipe {
-  return { ...r, rating: null, want_to_try: false, source: null, stats: NO_STATS, status: "tried" };
-}

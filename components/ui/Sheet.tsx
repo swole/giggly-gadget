@@ -1,19 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { XIcon } from "@/components/icons";
 
-/** The one bottom sheet. Closes on Escape and on the dimmed page, locks the page behind it, hands focus back. */
-export function Sheet({
-  title,
-  sub,
-  onClose,
-  children,
-  footer,
-  size = "md",
-  hotkeys,
-}: {
+type SheetProps = {
   title: React.ReactNode;
   sub?: React.ReactNode;
   onClose: () => void;
@@ -23,7 +14,18 @@ export function Sheet({
   size?: "md" | "lg";
   /** "passthrough" leaves the tab-bar number keys working behind the sheet (useNavHotkeys). */
   hotkeys?: "passthrough";
-}) {
+};
+
+const subscribeNothing = () => () => {};
+
+/** The one bottom sheet. Closes on Escape and on the dimmed page, locks the page behind it, hands focus back. */
+export function Sheet(props: SheetProps) {
+  // It hangs off <body>, so a page that opens with one (?new=1) draws it once it is in the browser.
+  const inBrowser = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  return inBrowser ? <Panel {...props} /> : null;
+}
+
+function Panel({ title, sub, onClose, children, footer, size = "md", hotkeys }: SheetProps) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);

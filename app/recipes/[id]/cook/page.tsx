@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { extractMethodSteps } from "@/lib/recipes";
+import { forCook } from "@/lib/library/cook-view";
 import { getRecipePage } from "@/lib/library/queries";
 import { getPlannedMeal } from "@/lib/plan/queries";
 import { EATERS_LABEL, eatersFactor, parseEaters } from "@/lib/portions";
 import { getRole } from "@/lib/role.server";
 import { isPlanner } from "@/lib/role";
+import { serverNow } from "@/lib/week";
 import { CookMode } from "@/components/CookMode";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -36,12 +38,13 @@ export default async function CookModePage({ params, searchParams }: Params) {
 
   return (
     <CookMode
-      recipe={isPlanner(role) ? recipe : { ...recipe, rating: null, want_to_try: false, source: null, last_made: null }}
+      recipe={isPlanner(role) ? recipe : forCook(recipe)}
       steps={extractMethodSteps(recipe.instructions_md)}
       ingredients={scaled}
       scaledFor={scaledFor}
       plannedMealId={meal?.id ?? null}
       note={meal?.note ?? null}
+      fetchedAt={serverNow()}
     />
   );
 }

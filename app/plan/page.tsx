@@ -11,11 +11,14 @@ export const dynamic = "force-dynamic";
 export default async function PlanPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string }>;
+  searchParams: Promise<{ week?: string; as?: string }>;
 }) {
-  const { week } = await searchParams;
+  const { week, as } = await searchParams;
   // Shallaine's version of the week is its own page: old links and bookmarks land there.
-  if ((await getRole()) === "helper") redirect(isValidYmd(week) ? `/week?week=${week}` : "/week");
+  const role = await getRole();
+  if (role === "helper") redirect(isValidYmd(week) ? `/week?week=${week}` : "/week");
+  // A link sent to her opens in a browser where nobody has been picked yet, and says who it is for.
+  if (!role && as === "helper") redirect(isValidYmd(week) ? `/week?week=${week}&as=helper` : "/week?as=helper");
   // Planning happens on weekends for the week ahead: from Friday (isoDow ≥ 4, Mon=0)
   // the default week pivots forward, same rule as the grocery page's shop banner.
   // An explicit ?week always wins.

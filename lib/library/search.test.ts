@@ -92,3 +92,19 @@ describe("plan picker cases", () => {
     expect(found("vegan quick")).toEqual(["Smoky Garlic Black Beans"]);
   });
 });
+
+describe("plurals and other scripts", () => {
+  const dish = (title: string, ingredients: string[] = []) => ({ title, cuisine: null, tags: null, ingredients });
+  const kitchen = [dish("Tomato Egg Stir-Fry", ["egg", "tomato"]), dish("Fried Rice", ["eggs", "rice"]), dish("Prawn Noodle Soup", ["prawn"]), dish("Pea Soup", ["pea"]), dish("\u9ebb\u5a46\u8c46\u8150 Mapo Tofu", ["tofu"])];
+  const found = (q: string) => searchRecipes(kitchen, q).map((h) => h.item.title);
+  test("one egg or several is the same search", () => {
+    expect(found("eggs").sort()).toEqual(found("egg").sort());
+    expect(found("eggs")).toHaveLength(2);
+    expect(found("prawns")).toEqual(["Prawn Noodle Soup"]);
+    expect(found("tomatoes")).toEqual(["Tomato Egg Stir-Fry"]);
+  });
+  test("Chinese characters search too, and nonsense in any script finds nothing", () => {
+    expect(found("\u8c46\u8150")).toEqual(["\u9ebb\u5a46\u8c46\u8150 Mapo Tofu"]);
+    expect(found("\u725b")).toEqual([]);
+  });
+});

@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DAY_LONG, isoDow } from "@/lib/week";
-import { useFacts } from "@/components/library/facts";
+import { useFact } from "@/components/library/facts";
 import { RatingStars } from "@/components/RatingStars";
 import { Plate } from "@/components/ui/Plate";
 
@@ -22,8 +22,7 @@ const read = (): string[] => {
   }
 };
 
-export function RatePrompt({ dishes }: { dishes: Unrated[] }) {
-  const facts = useFacts();
+export function RatePrompt({ dishes, fetchedAt }: { dishes: Unrated[]; fetchedAt: number }) {
   const [queue, setQueue] = useState<Unrated[] | null>(null);
   useEffect(() => {
     const skipped = new Set(read());
@@ -33,8 +32,8 @@ export function RatePrompt({ dishes }: { dishes: Unrated[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const d = queue?.[0];
+  const rated = !!useFact(d?.id ?? "", fetchedAt)?.rating;
   if (!queue || !d) return null;
-  const rated = !!facts[d.id]?.rating;
 
   function next() {
     if (!rated)
@@ -53,7 +52,7 @@ export function RatePrompt({ dishes }: { dishes: Unrated[] }) {
         <p className="text-sm text-muted">{DAY_LONG[isoDow(d.last)]}. How was it?</p>
         <p className="line-clamp-2 text-base font-semibold leading-tight text-ink">{d.title}</p>
         <div className="flex items-center justify-between">
-          <RatingStars recipeId={d.id} initial={null} compact />
+          <RatingStars recipeId={d.id} initial={null} fetchedAt={fetchedAt} compact />
           <button className="btn btn-ghost -mr-1 !px-3" onClick={next}>
             {rated ? "Done" : "Skip"}
           </button>

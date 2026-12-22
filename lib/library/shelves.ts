@@ -13,6 +13,9 @@ export const MISSED_AFTER_DAYS = 28;
 const byTimes = (a: LibraryRecipe, b: LibraryRecipe) =>
   b.stats.times - a.stats.times || (b.rating ?? 0) - (a.rating ?? 0) || a.title.localeCompare(b.title);
 
+/** Cooking off the plan counts too. */
+const lastHad = (r: LibraryRecipe) => [r.stats.last ?? "0", r.last_made ?? "0"].sort()[1];
+
 export function buildShelves(rs: LibraryRecipe[], today: string): Shelf[] {
   const cutoff = addDays(today, -MISSED_AFTER_DAYS);
   const shelves: Shelf[] = [
@@ -26,8 +29,8 @@ export function buildShelves(rs: LibraryRecipe[], today: string): Shelf[] {
       key: "missed",
       title: "Liked, not had lately",
       recipes: rs
-        .filter((r) => r.status === "goto" && !r.stats.next && (r.stats.last ?? r.last_made ?? "0") <= cutoff)
-        .sort((a, b) => (a.stats.last ?? "").localeCompare(b.stats.last ?? "") || byTimes(a, b)),
+        .filter((r) => r.status === "goto" && !r.stats.next && lastHad(r) <= cutoff)
+        .sort((a, b) => lastHad(a).localeCompare(lastHad(b)) || byTimes(a, b)),
     },
     {
       key: "quicknew",

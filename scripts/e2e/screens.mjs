@@ -1,0 +1,246 @@
+// End-to-end checks of the screens around the planner: what comes back stale, what a double
+// tap does, what Back returns to. Headless Chrome at 390 px against a PRODUCTION build
+// (router memory and prefetching behave differently under `next dev`).
+//
+// Nothing is written: every non-GET call to /api is answered here or blocked, so it is safe
+// against the live data the app reads.
+//
+//   npm i --no-save puppeteer-core@24
+//   npx next build && npx next start -p 3011
+//   BASE=http://localhost:3011 node scripts/e2e/screens.mjs [only=<part of a name>]
+import puppeteer from 'puppeteer-core'
+import os from 'node:os'
+import path from 'node:path'
+
+const BASE = process.env.BASE ?? 'http://localhost:3011'
+const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const only = process.argv.find((a) => a.startsWith('only='))?.slice(5)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let failed = 0
+function check(name, ok, detail = '') {
+  if (!ok) failed++
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === '' ? '' : ' | ' + detail}`)
+}
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', userDataDir: path.join(os.tmpdir(), 'gg-screens-' + process.pid), args: ['--hide-scrollbars'] })
+
+/** A fresh phone. `mocks` is [method, part of the url, (body, request) => ({status, body, delay})]. */
+async function phone(role, mocks = []) {
+  const ctx = await browser.createBrowserContext()
+  const page = await ctx.newPage()
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+  await page.setCookie({ name: 'gg_role', value: role, url: BASE })
+  const log = []
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
+  await page.setRequestInterception(true)
+  page.on('request', async (r) => {
+    const url = r.url()
+    const u = url.replace(BASE, '')
+    if (url.startsWith(BASE)) log.push({ method: r.method(), url: u, body: r.postData() ?? null, at: Date.now(), rsc: r.headers()['rsc'] === '1', prefetch: !!r.headers()['next-router-prefetch'] || !!r.headers()['next-router-segment-prefetch'] })
+    const m = url.startsWith(BASE + '/api') && mocks.find(([method, part]) => method === r.method() && u.includes(part))
+    if (m) {
+      const a = m[2](r.postData() ? JSON.parse(r.postData()) : null, r)
+      if (a) {
+        if (a.delay) await sleep(a.delay)
+        return r.respond({ status: a.status ?? 200, contentType: 'application/json', body: JSON.stringify(a.body ?? { ok: true }) }).catch(() => {})
+      }
+    }
+    if (url.startsWith(BASE + '/api') && r.method() !== 'GET') return r.respond({ status: 500, contentType: 'application/json', body: '{"error":"blocked by the test"}' }).catch(() => {})
+    return r.continue().catch(() => {})
+  })
+  const go = async (p) => { await page.goto(BASE + p, { waitUntil: 'networkidle2', timeout: 60000 }); await sleep(400) }
+  const tap = (text, sel = 'button,a') => page.evaluate((t, s) => { const el = [...document.querySelectorAll(s)].find((x) => (x.getAttribute('aria-label') ?? '').startsWith(t) || x.textContent.trim().startsWith(t)); if (!el) throw new Error('nothing to tap: ' + t); el.click() }, text, sel)
+  const tab = async (label) => { await tap(label, 'nav[aria-label="Primary"] a'); await sleep(1200) }
+  const text = () => page.evaluate(() => document.body.innerText)
+  return { page, log, errors, go, tap, tab, text, close: () => ctx.close() }
+}
+
+const tests = {
+  async 'library: Back returns to the tab and search'() {
+    const p = await phone('johnny')
+    await p.go('/recipes')
+    await p.tap('Go-tos', '[role=tab]')
+    await sleep(500)
+    await p.page.evaluate(() => document.querySelector('main a[href^="/recipes/"]:not([href="/recipes/sort"])').click())
+    await p.page.waitForFunction(() => /^\/recipes\/[0-9a-f-]{36}/.test(location.pathname), { timeout: 15000 })
+    await sleep(1200)
+    await p.page.goBack()
+    await sleep(1500)
+    const on = await p.page.evaluate(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent)
+    check('Go-tos is still the open tab after Back', !!on?.startsWith('Go-tos'), `${on} at ${await p.page.evaluate(() => location.search)}`)
+    await p.tab('Recipes')
+    const reset = await p.page.evaluate(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent)
+    check('the Recipes tab starts over', !!reset?.startsWith('Browse'), reset)
+    const box = 'input[type=search]'
+    await p.page.type(box, 'chicken rice', { delay: 15 })
+    await sleep(600)
+    check('fast typing lands whole', (await p.page.$eval(box, (e) => e.value)) === 'chicken rice', await p.page.evaluate(() => location.search))
+    await p.close()
+  },
+  async 'ratings: quick taps save in order'() {
+    const seen = []
+    let open = 0
+    let overlap = false
+    const p = await phone('johnny', [['POST', '/rating', (b) => { seen.push(b.value); if (open++) overlap = true; setTimeout(() => open--, seen.length === 1 ? 900 : 100); return { delay: seen.length === 1 ? 900 : 100 } }]])
+    await p.go('/recipes?show=try')
+    await p.page.evaluate(() => document.querySelector('main ul a[href^="/recipes/"], main a[href^="/recipes/"]:not([href="/recipes/sort"])').click())
+    await p.page.waitForSelector('[aria-label="4 stars"]', { timeout: 15000 })
+    await p.page.evaluate(() => document.querySelector('[aria-label="4 stars"]').click())
+    await sleep(120)
+    await p.page.evaluate(() => document.querySelector('[aria-label="4 stars"]').click())
+    await sleep(1600)
+    check('one save at a time, the last tap last', !overlap && seen.at(-1) === 3.5, `sent ${seen.join(', ')}${overlap ? ', together' : ''}`)
+    await p.close()
+  },
+  async 'sort deck: sorted dishes are not dealt again'() {
+    const p = await phone('johnny', [['DELETE', '/api/recipes/', () => ({})]])
+    await p.go('/recipes/sort')
+    const title = () => p.page.$eval('article:not([aria-hidden=true]) h2', (e) => e.textContent)
+    const first = await title()
+    await p.tap('Not for us')
+    await sleep(700)
+    const second = await title()
+    await p.tap('Read the recipe')
+    await p.page.waitForFunction(() => /^\/recipes\/[0-9a-f-]{36}/.test(location.pathname), { timeout: 15000 })
+    await sleep(1000)
+    await p.page.goBack()
+    await sleep(1500)
+    check('Back deals from where it was', (await title()) === second, `removed ${first}, now shows ${await title()}`)
+    await p.close()
+  },
+  async 'cooked egg: a double tap saves once, and can be undone'() {
+    const posts = []
+    const p = await phone('helper', [['POST', '/api/cook-log', (b) => { posts.push(b); return { delay: 700 } }]])
+    await p.go('/')
+    const egg = 'button[aria-label$=": cooked"][aria-pressed=false]'
+    if (!(await p.page.$(egg))) { console.log('SKIP nothing left to cook today'); return p.close() }
+    await p.page.evaluate((s) => { const b = document.querySelector(s); b.click(); setTimeout(() => b.click(), 120) }, egg)
+    await sleep(1200)
+    check('two quick taps are one save', posts.length === 1 && !posts[0].undo, JSON.stringify(posts.map((x) => !!x.undo)))
+    const undo = await p.page.evaluate(() => { const b = [...document.querySelectorAll('[role=status] button')].find((x) => x.textContent === 'Undo'); b?.click(); return !!b })
+    await sleep(1100)
+    check('the message offers Undo and it takes the cook back', undo && posts.length === 2 && posts[1].undo === true, JSON.stringify(posts.map((x) => !!x.undo)))
+    await p.close()
+  },
+  async 'planner: a note changed on another phone survives closing the sheet'() {
+    let live = null
+    const patches = []
+    const p = await phone('johnny', [
+      ['GET', '/api/plan/meals?week=', () => live && { body: live, delay: 2500 }],
+      ['PATCH', '/api/plan/meals/', (b) => { patches.push(b); return {} }],
+    ])
+    await p.go('/plan')
+    const id = await p.page.evaluate(() => Number(document.querySelector('[data-slot$=":lunch"] [data-meal]')?.getAttribute('data-meal')))
+    const week = await p.page.evaluate(() => document.querySelector('[data-slot]').getAttribute('data-slot').slice(0, 10))
+    if (!id) { console.log('SKIP no lunch on the plan'); return p.close() }
+    const res = await (await fetch(`${BASE}/api/plan/meals?week=${week}`, { headers: { cookie: 'gg_role=johnny' } })).json()
+    const day = res.meals.find((m) => m.id === id).planned_for
+    await p.tab('Kitchen')
+    live = { ...res, meals: res.meals.map((m) => (m.id === id ? { ...m, note: 'FROM THE OTHER PHONE', eaters: 'johnny' } : m)), lunch: [{ planned_for: day, person: 'lydia', location: 'office' }], trips: [] }
+    await p.tab('Plan')
+    await p.page.evaluate((m) => document.querySelector(`[data-meal="${m}"] button[aria-label^="Note, who eats"]`).click(), id)
+    await sleep(3000)
+    const note = await p.page.$eval('#meal-note', (e) => e.value)
+    check('the open sheet shows the newer note', note === 'FROM THE OTHER PHONE', note || 'empty')
+    check('an office lunch can still be changed for someone not eating the dish', await p.page.evaluate(() => !!document.querySelector('[aria-label="Lydia’s lunch"]')))
+    await p.page.keyboard.press('Escape')
+    await sleep(600)
+    check('closing without typing saves nothing', patches.length === 0, JSON.stringify(patches))
+    await p.close()
+  },
+  async 'planner: a dish the page has never heard of is asked for'() {
+    let live = null
+    const p = await phone('johnny', [['GET', '/api/plan/meals?week=', () => live && { body: live }]])
+    await p.go('/plan')
+    const week = await p.page.evaluate(() => document.querySelector('[data-slot]').getAttribute('data-slot').slice(0, 10))
+    const res = await (await fetch(`${BASE}/api/plan/meals?week=${week}`, { headers: { cookie: 'gg_role=johnny' } })).json()
+    await p.tab('Kitchen')
+    live = { ...res, meals: [...res.meals, { ...res.meals[0], id: 99999999, recipe_id: '00000000-0000-4000-8000-000000000000', custom_text: null }] }
+    const from = p.log.length
+    await p.tab('Plan')
+    await sleep(1200)
+    const asked = p.log.slice(from).filter((x) => x.url.startsWith('/plan') && x.rsc && !x.prefetch)
+    check('the planner refreshes itself for it', asked.length > 0, `${asked.length} page requests`)
+    await p.close()
+  },
+  async 'groceries: money is asked for again when the page comes from memory'() {
+    const p = await phone('johnny')
+    await p.go('/')
+    await p.tab('Grocery')
+    await p.tab('Kitchen')
+    const from = p.log.length
+    await p.tab('Grocery')
+    await sleep(800)
+    check('/api/spend is read on return', p.log.slice(from).some((x) => x.url.startsWith('/api/spend?')))
+    await p.close()
+  },
+  async 'groceries: removing an expense asks first'() {
+    const gone = []
+    const expense = { id: 987654, week_of: '2026-12-21', shop: 'wet_market', merchant: null, spent_on: '2026-12-22', total_sgd: 34.2, paid_with: 'cash', reimbursable: true, reimbursed_at: null, reimbursed_by: null, added_by: 'Shallaine', created_at: new Date().toISOString(), updated_at: new Date().toISOString(), receipt_read: false, items: [] }
+    const p = await phone('johnny', [
+      ['GET', '/api/spend?', () => ({ body: { week_of: expense.week_of, expenses: [expense], owed: { cents: 3420, ids: [expense.id], oldest: expense.spent_on, count: 1 } } })],
+      ['DELETE', '/api/spend/', () => { gone.push(1); return {} }],
+    ])
+    await p.go('/grocery')
+    await p.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await sleep(900)
+    const opened = await p.page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.includes('34.20')); b?.click(); return !!b })
+    if (!opened) { console.log('SKIP no wet market section this week'); return p.close() }
+    await sleep(500)
+    await p.tap('Fix', '[role=dialog] button')
+    await sleep(400)
+    await p.tap('Remove this', '[role=dialog] button')
+    await sleep(500)
+    check('the first tap only asks', gone.length === 0, `${gone.length} deletes`)
+    if (gone.length === 0) {
+      await p.tap('Remove', '[role=dialog] button.btn-danger')
+      await sleep(500)
+      check('the second tap removes it', gone.length === 1)
+    }
+    await p.close()
+  },
+  async 'groceries: a failed rebuild says so'() {
+    const p = await phone('johnny', [['POST', '/api/grocery/build', () => ({ status: 500, body: { error: 'It broke' } })]])
+    await p.go('/grocery')
+    await p.tap('More')
+    await sleep(500)
+    await p.tap('Rebuild', '[role=dialog] button')
+    await sleep(700)
+    const s = await p.page.evaluate(() => ({ sheet: !!document.querySelector('[role=dialog]'), toast: document.querySelector('[role=status]')?.innerText ?? '' }))
+    check('the sheet closes and the reason shows', !s.sheet && s.toast.includes('It broke'), JSON.stringify(s))
+    await p.close()
+  },
+  async 'tab bar: number keys on the shortcuts card, and the right tab after Back'() {
+    const p = await phone('johnny')
+    await p.go('/')
+    await p.page.keyboard.type('?')
+    await sleep(500)
+    const card = await p.page.evaluate(() => !!document.querySelector('[role=dialog]'))
+    await p.page.keyboard.press('3')
+    await sleep(1500)
+    check('? then 3 opens Grocery', card && (await p.page.evaluate(() => location.pathname)) === '/grocery', await p.page.evaluate(() => location.pathname))
+    await p.go('/')
+    await p.tab('Grocery')
+    await p.page.goBack()
+    await sleep(1200)
+    const lit = await p.page.evaluate(() => [...document.querySelectorAll('nav[aria-label="Primary"] a')].find((a) => a.className.includes('font-bold'))?.textContent)
+    check('Back lights the page it returns to', !!lit?.startsWith('Kitchen'), lit)
+    await p.close()
+  },
+  async 'a helper is not handed the household’s opinions'() {
+    const p = await phone('helper')
+    const html = await (await fetch(`${BASE}/recipes?q=lydia`, { headers: { cookie: 'gg_role=helper' } })).text()
+    check('no Lydia tag or history in the page', !/\\?"Lydia\\?"/.test(html.replace(/PEOPLE|ROLE_LABEL/g, '')) && !/last_made\\?":\\?"2/.test(html))
+    await p.close()
+  },
+}
+
+for (const [name, run] of Object.entries(tests)) {
+  if (only && !name.includes(only)) continue
+  console.log(`\n${name}`)
+  try { await run() } catch (e) { check('ran to the end', false, e.message.slice(0, 200)) }
+}
+await browser.close()
+console.log(failed ? `\n${failed} failed` : '\nall passed')
+process.exit(failed ? 1 : 0)

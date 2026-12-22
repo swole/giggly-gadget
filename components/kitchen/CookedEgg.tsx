@@ -20,13 +20,14 @@ export function CookedEgg({
   plannedMealId: number;
   cookedAt: string | null;
   title: string;
-  /** Fired after this phone saved it. */
-  onChange?: (cooked: boolean) => void;
+  /** Fired after this phone saved it, with the way back. */
+  onChange?: (cooked: boolean, undo: () => void) => void;
 }) {
   // What was tapped here, shown until the save lands or the server says otherwise.
   const [tapped, setTapped] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const seen = useRef(cookedAt);
+  const saving = useRef(false);
   const cooked = tapped ?? !!cookedAt;
 
   useEffect(() => {
@@ -36,8 +37,10 @@ export function CookedEgg({
     setTapped(null);
   }, [cookedAt]);
 
-  async function toggle() {
-    const next = !cooked;
+  async function save(next: boolean) {
+    // A second tap while the first is on its way would send "cooked" and "not cooked" together.
+    if (saving.current) return;
+    saving.current = true;
     setTapped(next);
     setError(null);
     try {
@@ -54,15 +57,16 @@ export function CookedEgg({
     } catch {
       failed = "No connection. Tap again.";
     }
+    saving.current = false;
     if (failed) {
       setTapped(!next);
       setError(failed);
-    } else onChange?.(next);
+    } else onChange?.(next, () => void save(!next));
   }
 
   return (
     <span className="flex w-16 shrink-0 flex-col items-center text-center">
-      <button onClick={() => void toggle()} aria-pressed={cooked} aria-label={`${title}: cooked`} className="flex h-14 w-14 items-center justify-center rounded-2xl transition-transform active:scale-90">
+      <button onClick={() => void save(!cooked)} aria-pressed={cooked} aria-label={`${title}: cooked`} className="flex h-14 w-14 items-center justify-center rounded-2xl transition-transform active:scale-90">
         <svg width="50" height="50" viewBox="-6 -6 132 132" aria-hidden className={cooked ? "giggle" : ""}>
           <path d={EGG_WHITE} fill={cooked ? "#fff" : "var(--color-page)"} stroke={cooked ? "#d9e1f3" : "#8ea2de"} strokeWidth={cooked ? 5 : 6} strokeDasharray={cooked ? undefined : "14 9"} strokeLinecap="round" />
           {cooked && (

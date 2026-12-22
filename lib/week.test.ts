@@ -8,8 +8,7 @@ import {
   isoDow,
   todayInTz,
   weekDates,
-  weekMondayOf,
-} from "./week";
+  weekMondayOf, laterDate } from "./week";
 
 describe("todayInTz", () => {
   test("Sunday 23:30 SGT is still Sunday in SG even though it is 15:30 UTC", () => {
@@ -63,4 +62,11 @@ describe("isValidYmd", () => {
     expect(isValidYmd("")).toBe(false);
     expect(isValidYmd(undefined)).toBe(false);
   });
+});
+
+test("laterDate keeps a cooked date that Notion does not know about", () => {
+  expect(laterDate(null, "2026-12-20")).toBe("2026-12-20");
+  expect(laterDate("2026-12-01", "2026-12-20")).toBe("2026-12-20");
+  expect(laterDate("2026-12-21", "2026-12-20")).toBe("2026-12-21");
+  expect(laterDate(null, undefined)).toBeNull();
 });

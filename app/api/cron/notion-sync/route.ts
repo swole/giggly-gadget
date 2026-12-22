@@ -14,7 +14,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
   }
-  const result = await syncRecipesFromNotion();
-  bustRecipes();
-  return NextResponse.json(result);
+  try {
+    return NextResponse.json(await syncRecipesFromNotion());
+  } finally {
+    bustRecipes(); // a sync that stops halfway has still changed rows
+  }
 }

@@ -183,6 +183,7 @@ export function AddMealFlow({ initialUrl = null, initialText = null }: { initial
         return;
       }
       router.push(`/recipes/${j.id}?new=1`);
+      router.refresh(); // Plan and Recipes are held in memory from before this dish existed
     } catch {
       setError("No connection. Try again.");
       setStage("edit");

@@ -2,6 +2,7 @@
 // small typos forgiven. Every typed word has to land somewhere. Results come back best
 // first, with the ingredient that matched when the title alone does not explain the hit.
 // Pure and tested; both the Recipes page and the plan picker use it.
+import { singularize } from "@/lib/ingredients/categorize";
 
 /** Lower-case, drop accents, and turn every run of punctuation into a single space. */
 export function normalizeSearch(s: string): string {
@@ -9,7 +10,7 @@ export function normalizeSearch(s: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
@@ -56,13 +57,17 @@ export function editDistance(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 
+/** "eggs" and "egg" are the same word to whoever typed it. */
+const sameWord = (a: string, b: string) => a === b || singularize(a) === singularize(b);
+
 /** 0 = no match. A whole word beats the start of one, which beats the middle, which beats a typo. */
 function wordScore(q: string, words: string[]): number {
   let best = 0;
   for (const w of words) {
     if (w === q) return 10;
-    if (w.startsWith(q)) best = Math.max(best, 8);
-    else if (q.length >= 3 && w.includes(q)) best = Math.max(best, 5);
+    if (sameWord(w, q)) best = Math.max(best, 9);
+    else if (w.startsWith(q)) best = Math.max(best, 8);
+    else if ((q.length >= 3 || /[^a-z0-9]/.test(q)) && w.includes(q)) best = Math.max(best, 5);
   }
   if (best > 0) return best;
   const max = slack(q.length);
@@ -139,9 +144,10 @@ export function searchRecipes<T extends Searchable>(items: T[], query: string): 
   return pool.sort((a, b) => b.score - a.score || a.i - b.i).map(({ item, score, via }) => ({ item, score, via }));
 }
 
-/** Every word appears as typed somewhere in the recipe. */
+/** Every word appears somewhere in the recipe as typed, give or take a plural. */
 function isExact(r: Searchable, words: string[]): boolean {
   const ix = indexOf(r);
   const hay = [ix.joined, ix.tags.join(" "), ...ix.ings.map((i) => i.words.join(" "))].join(" ");
-  return words.every((w) => hay.includes(w));
+  const all = hay.split(" ");
+  return words.every((w) => hay.includes(w) || all.some((h) => sameWord(h, w)));
 }

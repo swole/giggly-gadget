@@ -58,7 +58,10 @@ export async function POST(req: NextRequest) {
   let copied = 0;
   if (rows.length > 0) {
     const { data: ins, error } = await supa.from("planned_meals").insert(rows.map((r) => ({ ...r, added_by: addedBy }))).select("id");
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      if (removed > 0) scheduleGroceryRebuild(to);
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
     copied = ins?.length ?? 0;
   }
   // Office days repeat week to week: carry the lunch locations across too. Best effort (the table arrives with 0007).

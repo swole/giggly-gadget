@@ -8,14 +8,14 @@ export const maxDuration = 300;
 export async function POST(req: NextRequest) {
   try {
     const force = new URL(req.url).searchParams.get("force") === "1";
-    const result = await syncRecipesFromNotion({ force });
-    bustRecipes();
-    return NextResponse.json(result);
+    return NextResponse.json(await syncRecipesFromNotion({ force }));
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : String(e) },
       { status: 500 }
     );
+  } finally {
+    bustRecipes(); // a sync that stops halfway has still changed rows
   }
 }
 

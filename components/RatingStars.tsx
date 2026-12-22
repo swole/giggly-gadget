@@ -4,11 +4,13 @@ import { useState } from "react";
 import { isPlanner } from "@/lib/role";
 import { useRole } from "@/components/role/RoleProvider";
 import { StarIcon } from "@/components/icons";
-import { rateRecipe, useFacts } from "@/components/library/facts";
+import { rateRecipe, useFact } from "@/components/library/facts";
 
 type Props = {
   recipeId: string;
   initial: number | null;
+  /** serverNow() of the page `initial` came with. */
+  fetchedAt: number;
   /** Smaller stars for inline spots. */
   compact?: boolean;
 };
@@ -17,9 +19,9 @@ const WORDS: Record<number, string> = { 1: "Never again", 2: "Not for us", 3: "F
 
 // Interactive rating, 1 to 5 in half-star steps. Tap a star for the full value; tap the
 // same star again for the half (4 → 3.5); tap once more to clear. Writes to Supabase and Notion.
-export function RatingStars({ recipeId, initial, compact = false }: Props) {
+export function RatingStars({ recipeId, initial, fetchedAt, compact = false }: Props) {
   const role = useRole();
-  const fact = useFacts()[recipeId];
+  const fact = useFact(recipeId, fetchedAt);
   const [hover, setHover] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +32,7 @@ export function RatingStars({ recipeId, initial, compact = false }: Props) {
     const value = rating === n ? n - 0.5 || 0 : rating === n - 0.5 ? 0 : n;
     setHover(0);
     // Half a star is below the scale, so tapping the first star again clears it.
-    setError(await rateRecipe(recipeId, value < 1 ? 0 : value, rating || null));
+    setError(await rateRecipe(recipeId, value < 1 ? null : value, rating || null));
   }
 
   const display = hover || rating;

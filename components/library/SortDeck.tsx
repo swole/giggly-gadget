@@ -10,18 +10,19 @@ import { Plate } from "@/components/ui/Plate";
 import { EggEdge } from "@/components/ui/PageHead";
 import { Yolk } from "@/components/ui/Yolk";
 import { CheckIcon, ChevronLeftIcon, PinIcon, UndoIcon, XIcon } from "@/components/icons";
-import { pinRecipe, removeRecipe, restoreRecipe } from "./facts";
+import { factFor } from "@/lib/library/facts";
+import { pinRecipe, readFacts, removeRecipe, restoreRecipe } from "./facts";
 import { readKept, writeKept } from "./kept";
 
 export type DeckCard = { id: string; title: string; image_url: string | null; about: string; ingredients: string[] };
 type Choice = "no" | "keep" | "pin";
-type Done = { card: DeckCard; choice: Choice; saving: Promise<string | null> };
+type Done = { card: DeckCard; choice: Choice; saving: Promise<string | null>; failed?: boolean };
 
 const FAR = 110; // px of drag that counts as a decision
 const LABEL: Record<Choice, string> = { no: "Not for us", keep: "Keep", pin: "Try soon" };
 
-export function SortDeck({ cards }: { cards: DeckCard[] }) {
-  // The deck is dealt once, minus what this phone already kept; undefined until the phone has been asked.
+export function SortDeck({ cards, fetchedAt }: { cards: DeckCard[]; fetchedAt: number }) {
+  // The deck is dealt once, minus what this phone already decided; null until the phone has been asked.
   const [deck, setDeck] = useState<DeckCard[] | null>(null);
   const [done, setDone] = useState<Done[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -33,14 +34,19 @@ export function SortDeck({ cards }: { cards: DeckCard[] }) {
   useEffect(() => {
     const kept = readKept();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- dealt from this phone's memory, once
-    setDeck(cards.filter((c) => !kept.has(c.id)));
+    setDeck(
+      cards.filter((c) => {
+        const f = factFor(readFacts(), c.id, fetchedAt);
+        return !kept.has(c.id) && !f?.removed && !f?.want_to_try;
+      }),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const total = deck?.length ?? cards.length;
   const card = deck?.[done.length] ?? null;
   const next = deck?.[done.length + 1] ?? null;
-  const tally = useMemo(() => ({ no: 0, keep: 0, pin: 0, ...Object.fromEntries((["no", "keep", "pin"] as const).map((c) => [c, done.filter((d) => d.choice === c).length])) }), [done]);
+  const tally = useMemo(() => ({ no: 0, keep: 0, pin: 0, ...Object.fromEntries((["no", "keep", "pin"] as const).map((c) => [c, done.filter((d) => d.choice === c && !d.failed).length])) }), [done]);
 
   function decide(choice: Choice) {
     if (!card || busy.current) return;
@@ -52,7 +58,11 @@ export function SortDeck({ cards }: { cards: DeckCard[] }) {
       const kept = readKept();
       if (choice === "keep") writeKept(kept.add(c.id));
       const saving = choice === "no" ? removeRecipe(c.id) : choice === "pin" ? pinRecipe(c.id, true) : Promise.resolve(null);
-      void saving.then((err) => err && setError(`${c.title}: ${err}`));
+      void saving.then((err) => {
+        if (!err) return;
+        setError(`${c.title}: ${err}`);
+        setDone((d) => d.map((x) => (x.card.id === c.id ? { ...x, failed: true } : x)));
+      });
       setDone((d) => [...d, { card: c, choice, saving }]);
       setLeaving(null);
       setDrag(null);

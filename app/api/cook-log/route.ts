@@ -14,7 +14,7 @@ type Body = {
   servings?: number | null;
   rating?: number | null;
   notes?: string | null;
-  /** true = un-mark: remove the latest cook for this recipe, clear the planned meal, recompute last_made */
+  /** true = un-mark: remove this meal's cook, clear the planned meal, recompute last_made */
   undo?: boolean;
 };
 
@@ -43,19 +43,23 @@ export async function POST(req: NextRequest) {
   }
   const supa = supabaseAdmin();
 
+  const mealRow = async () =>
+    plannedMealId ? (await supa.from("planned_meals").select("id, cooked_at").eq("id", plannedMealId).maybeSingle()).data : null;
+
   if (body.undo) {
-    // 1. drop the most recent cook of this recipe (cook_log has no planned-meal column)
-    const { data: last } = await supa
-      .from("cook_log")
-      .select("id")
-      .eq("recipe_id", body.recipe_id)
-      .order("cooked_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (last?.id) await supa.from("cook_log").delete().eq("id", last.id);
+    // 1. drop this meal's cook. cook_log has no planned-meal column, so it is the first one
+    //    logged from the moment the meal was stamped (less a little for two clocks). A meal
+    //    that is not cooked has none, and an older cook of the dish must not go in its place.
+    const meal = await mealRow();
+    if (plannedMealId && !meal?.cooked_at) return NextResponse.json({ ok: true, undone: true, already: true });
+    let q = supa.from("cook_log").select("id").eq("recipe_id", body.recipe_id);
+    if (meal?.cooked_at) q = q.gte("cooked_at", new Date(Date.parse(meal.cooked_at as string) - 60_000).toISOString());
+    const { data: own } = await q.order("cooked_at", { ascending: !!meal }).limit(1).maybeSingle();
+    if (own?.id) await supa.from("cook_log").delete().eq("id", own.id);
     // 2. clear the planned meal
     if (plannedMealId) {
-      await supa.from("planned_meals").update({ cooked_at: null, cooked_by: null }).eq("id", plannedMealId);
+      const { error } = await supa.from("planned_meals").update({ cooked_at: null, cooked_by: null }).eq("id", plannedMealId);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     }
     // 3. last_made = the previous cook, if any
     const { data: prev } = await supa
@@ -77,33 +81,37 @@ export async function POST(req: NextRequest) {
   const now = new Date();
   const today = todayInTz(undefined, now); // SG calendar date, never the UTC one
 
+  // Stamp the planned meal first, and only if nobody has: whoever stamps it logs the cook,
+  // so two phones or two taps make one row.
+  const meal = await mealRow();
+  if (meal) {
+    const { data: stamped, error } = await supa
+      .from("planned_meals")
+      .update({ cooked_at: now.toISOString(), cooked_by: cookedBy })
+      .eq("id", meal.id)
+      .is("cooked_at", null)
+      .select("id");
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if ((stamped ?? []).length === 0) return NextResponse.json({ ok: true, already: true });
+  }
+
   const { data, error } = await supa
     .from("cook_log")
     .insert({
       recipe_id: body.recipe_id,
       cooked_by: cookedBy,
+      cooked_at: now.toISOString(),
       servings: body.servings ?? null,
       rating: body.rating ?? null,
       notes: body.notes ?? null,
     })
     .select()
     .single();
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-
-  // Bump `last_made` on the recipe (SG date) and stamp the planned meal if there is one.
-  const tasks: PromiseLike<unknown>[] = [
-    supa.from("recipes").update({ last_made: today }).eq("id", body.recipe_id),
-  ];
-  if (plannedMealId) {
-    tasks.push(
-      supa
-        .from("planned_meals")
-        .update({ cooked_at: now.toISOString(), cooked_by: cookedBy })
-        .eq("id", plannedMealId),
-    );
+  if (error) {
+    if (meal) await supa.from("planned_meals").update({ cooked_at: null, cooked_by: null }).eq("id", meal.id);
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  await Promise.allSettled(tasks);
+  await supa.from("recipes").update({ last_made: today }).eq("id", body.recipe_id);
 
   bustPlan();
   bustRecipes();

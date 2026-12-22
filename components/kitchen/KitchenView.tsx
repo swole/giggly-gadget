@@ -16,6 +16,7 @@ import { isPlanner } from "@/lib/role";
 import { useRole } from "@/components/role/RoleProvider";
 import { PageHead } from "@/components/ui/PageHead";
 import { useStale } from "@/components/ui/useStale";
+import { Toast, useToast, type ToastMessage } from "@/components/ui/Toast";
 import { EGG_WHITE, EmptyState, Yolk } from "@/components/ui/Yolk";
 import { CalendarIcon, ChevronRightIcon, ClockIcon, PlayIcon, SuitcaseIcon } from "@/components/icons";
 import { CookedEgg } from "./CookedEgg";
@@ -50,6 +51,7 @@ export function KitchenView({ today, initialMeals, recipes, hintsByRecipe, shopA
   useStale(fetchedAt, () => void refetch());
   useNewDay(today);
   useMissingRecipes(meals, recipes);
+  const { toast, show } = useToast();
   const withLeftovers = useMemo(() => leftoverSources(meals), [meals]);
 
   const travelOf = (m: PlannedMeal) => mealTravel(m, trips, withLeftovers.has(m.id));
@@ -96,6 +98,7 @@ export function KitchenView({ today, initialMeals, recipes, hintsByRecipe, shopA
                         travel={travelOf(m)}
                         recipe={recipeOf(m)}
                         reader={reader}
+                        say={show}
                         leftovers={meals.filter((x) => x.leftover_of === m.id).map((x) => mealLabel(x.planned_for, x.slot))}
                       />
                     ))}
@@ -109,7 +112,7 @@ export function KitchenView({ today, initialMeals, recipes, hintsByRecipe, shopA
 
         {planner && (
           <div className="mt-4 space-y-4 empty:hidden">
-            <RatePrompt dishes={unrated} />
+            <RatePrompt dishes={unrated} fetchedAt={fetchedAt} />
             {nextWeekEmpty && (
               <Link href={`/plan?week=${nextMonday}`} className="card flex items-center gap-3 p-3 pr-4">
                 <Yolk mood="wink" size={52} white={false} />
@@ -160,6 +163,7 @@ export function KitchenView({ today, initialMeals, recipes, hintsByRecipe, shopA
           </Link>
         </section>
       </div>
+      <Toast toast={toast} onDone={() => show(null)} />
     </main>
   );
 }
@@ -246,6 +250,7 @@ function TodayDish({
   recipe,
   reader,
   leftovers,
+  say,
 }: {
   meal: PlannedMeal;
   travel: MealTravel;
@@ -253,6 +258,7 @@ function TodayDish({
   reader: "cook" | "planner";
   /** "Fri 2 lunch" for each leftover sitting planned from this meal. */
   leftovers: string[];
+  say: (t: ToastMessage) => void;
 }) {
   const [cheer, setCheer] = useState<string | null>(null);
   const href = recipeHref(meal, travel);
@@ -294,7 +300,8 @@ function TodayDish({
           plannedMealId={meal.id}
           cookedAt={meal.cooked_at}
           title={title}
-          onChange={(cooked) => {
+          onChange={(cooked, undo) => {
+            say({ text: cooked ? `${title} is cooked` : `${title} is not cooked yet`, actions: [{ label: "Undo", run: undo }] });
             if (!cooked) return;
             setCheer(CHEERS[Math.floor(Math.random() * CHEERS.length)]);
             window.setTimeout(() => setCheer(null), 2200);

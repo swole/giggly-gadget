@@ -1,6 +1,6 @@
 // End-to-end check of drag and drop on /plan: real touch (CDP touch events at 390 px, Android
 // Chrome emulation) and a real mouse (1280 px) in headless Chrome, against the dev server.
-// 30 checks, about a minute. Added 2026-09-27 with the feature.
+// 31 checks, about a minute. Added 2026-09-27 with the feature.
 //
 // The dev server reads and writes PRODUCTION data, so this plans on a sandbox week (a Monday
 // ~10 weeks out, or WEEK=YYYY-MM-DD), refuses to touch a week that already has meals

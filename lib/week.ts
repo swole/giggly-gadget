@@ -112,3 +112,8 @@ export function formatWeekRange(monday: Ymd): string {
 export function serverNow(): number {
   return Date.now();
 }
+
+/** The later of two YYYY-MM-DD dates, either of which may be missing. */
+export function laterDate(a: string | null | undefined, b: string | null | undefined): string | null {
+  return !a ? (b ?? null) : !b || a > b ? a : b;
+}

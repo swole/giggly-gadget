@@ -3,12 +3,27 @@
 import { isPlanner } from "@/lib/role";
 import { useRole } from "@/components/role/RoleProvider";
 import { PinIcon } from "@/components/icons";
-import { pinRecipe, useFacts } from "./facts";
+import { pinRecipe, useFact } from "./facts";
 
 /** Pin to try. Stars rate, pins queue. Writes to Notion, so it is the planners' alone. */
-export function PinButton({ id, title, initial, variant = "icon", className = "" }: { id: string; title: string; initial: boolean; variant?: "icon" | "button"; className?: string }) {
+export function PinButton({
+  id,
+  title,
+  initial,
+  fetchedAt,
+  variant = "icon",
+  className = "",
+}: {
+  id: string;
+  title: string;
+  initial: boolean;
+  /** serverNow() of the page `initial` came with. Leave it out where `initial` is already live (applyFacts). */
+  fetchedAt?: number;
+  variant?: "icon" | "button";
+  className?: string;
+}) {
   const role = useRole();
-  const fact = useFacts()[id];
+  const fact = useFact(id, fetchedAt ?? Infinity);
   if (!isPlanner(role)) return null;
   const on = fact?.want_to_try ?? initial;
 

@@ -39,6 +39,8 @@ export default async function RootLayout({
       className={`${bagel.variable} ${onest.variable} h-full antialiased`}
     >
       <body className="min-h-full selection:bg-yolk/60">
+        {/* The iPhone clock is white on whatever scrolls under it, so keep it on the enamel blue. */}
+        <div aria-hidden className="fixed inset-x-0 top-0 z-[35] h-[env(safe-area-inset-top)] bg-brand print:hidden" />
         <RoleProvider role={role}>
           {/* bottom padding clears the tab bar + home indicator */}
           <div className="pb-[calc(5rem+env(safe-area-inset-bottom))] print:pb-0">{children}</div>

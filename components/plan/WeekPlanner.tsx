@@ -38,12 +38,14 @@ import { ROLE_LABEL, type Role } from "@/lib/role";
 import type { LibraryRecipe } from "@/lib/library/types";
 import { useRole } from "@/components/role/RoleProvider";
 import { ChevronLeftIcon, ChevronRightIcon, DotsIcon, EyeIcon, NoteIcon, PlusIcon, ShareIcon, SuitcaseIcon } from "@/components/icons";
-import { applyFacts, useFacts } from "@/components/library/facts";
+import { applyFacts } from "@/lib/library/facts";
+import { useFacts } from "@/components/library/facts";
 import { CookNote } from "@/components/kitchen/CookNote";
 import { PageHead } from "@/components/ui/PageHead";
 import { Plate } from "@/components/ui/Plate";
 import { Toast, useToast, type ToastAction } from "@/components/ui/Toast";
 import { useStale } from "@/components/ui/useStale";
+import { useMissingRecipes } from "@/components/kitchen/live";
 import { EmptyState } from "@/components/ui/Yolk";
 import { RecipePickerSheet } from "./RecipePickerSheet";
 import { MealSheet } from "./MealSheet";
@@ -125,7 +127,7 @@ export function WeekPlanner({
 }) {
   const role = useRole();
   const facts = useFacts();
-  const recipes = useMemo(() => applyFacts(fromServer, facts), [fromServer, facts]);
+  const recipes = useMemo(() => applyFacts(fromServer, facts, fetchedAt), [fromServer, facts, fetchedAt]);
   const { meals, lunch, trips, status, add, remove, patch, move, setLunch, saveTrip, deleteTrip, refetch } = usePlannedMeals(weekOf, initialMeals, undefined, initialLunch, initialTrips);
   useStale(fetchedAt, () => void refetch());
   const rails = useMemo(() => weekConstraintStatus(meals, classByRecipe), [meals, classByRecipe]);
@@ -142,6 +144,7 @@ export function WeekPlanner({
   const { toast, show } = useToast();
 
   const byId = useMemo(() => Object.fromEntries(recipes.map((r) => [r.id, r])) as Record<string, LibraryRecipe>, [recipes]);
+  useMissingRecipes(meals, byId);
   const travelOf = (m: PlannedMeal) => mealTravel(m, trips, withLeftovers.has(m.id));
   const say = (text: string, ...actions: ToastAction[]) => show({ text, actions });
 
@@ -168,7 +171,7 @@ export function WeekPlanner({
     if (!added) {
       await add(original); // the roll took it off but found nothing: put it straight back
       void refetch();
-      return say("Nothing else fits the last theme, so it stays.");
+      return say(`Nothing else fits the last theme, so ${original.recipe_id === m.recipe_id ? "it stays" : "the first dish is back"}.`);
     }
     void refetch();
     flash([added.id]);
@@ -186,7 +189,7 @@ export function WeekPlanner({
 
   async function saveNote(m: PlannedMeal, note: string | null) {
     const before = m.note;
-    if (!(await patch(m.id, { note }))) return say("The note did not save. Try again.");
+    if (!(await patch(m.id, { note }))) return say("The note did not save.", { label: "Try again", run: () => void saveNote(m, note) });
     say(note ? `Saved. ${ROLE_LABEL.helper} can read it now.` : "Note removed", { label: "Undo", run: () => void patch(m.id, { note: before }) });
   }
 

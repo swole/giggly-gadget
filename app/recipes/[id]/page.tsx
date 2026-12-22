@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RecipeDetail } from "@/components/RecipeDetail";
+import { forCook } from "@/lib/library/cook-view";
 import { getPlanStats, getRecipePage } from "@/lib/library/queries";
 import { NO_STATS } from "@/lib/library/status";
 import { getPlannedMeal } from "@/lib/plan/queries";
 import { isPlanner } from "@/lib/role";
 import { getRole } from "@/lib/role.server";
+import { serverNow } from "@/lib/week";
 
 type Params = { params: Promise<{ id: string }>; searchParams: Promise<{ pm?: string | string[] }> };
 
@@ -26,6 +28,6 @@ export default async function RecipePage({ params, searchParams }: Params) {
   ]);
   if (!recipe) notFound();
   // Ratings and pins are the household's own notes; they do not travel to the cook's phone.
-  const seen = planner ? recipe : { ...recipe, rating: null, want_to_try: false, source: null, last_made: null };
-  return <RecipeDetail recipe={seen} ingredients={ingredients} stats={stats} meal={planned?.recipe_id === id ? planned : null} />;
+  const seen = planner ? recipe : forCook(recipe);
+  return <RecipeDetail recipe={seen} ingredients={ingredients} stats={stats} meal={planned?.recipe_id === id ? planned : null} fetchedAt={serverNow()} />;
 }

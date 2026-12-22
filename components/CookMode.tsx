@@ -41,11 +41,12 @@ type Props = {
   scaledFor: string | null;
   plannedMealId: number | null;
   note: string | null;
+  fetchedAt: number;
 };
 
 type Saved = { step: number; timers: ActiveTimer[]; out: number[] };
 
-export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId, note }: Props) {
+export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId, note, fetchedAt }: Props) {
   const planner = isPlanner(useRole());
   const reader = planner ? "planner" : "cook";
   // 0 is "get these out"; the method starts at 1.
@@ -211,12 +212,16 @@ export function CookMode({ recipe, steps, ingredients, scaledFor, plannedMealId,
         {planner && (
           <div className="mt-6 rounded-3xl bg-card px-6 py-4 text-ink">
             <p className="text-base font-semibold">How was it?</p>
-            <RatingStars recipeId={recipe.id} initial={recipe.rating} />
+            <RatingStars recipeId={recipe.id} initial={recipe.rating} fetchedAt={fetchedAt} />
           </div>
         )}
         <Link href="/" className="btn btn-yolk mt-8 !min-h-13 !px-8 !text-base">
           Back to the kitchen
         </Link>
+        {/* Another pot may still be on. */}
+        <div className="fixed inset-x-0 top-[env(safe-area-inset-top)] z-30 text-left text-ink">
+          <TimerTray timers={timers} onDismiss={dismissTimer} onElapsed={ring} />
+        </div>
       </main>
     );
 

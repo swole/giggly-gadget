@@ -85,11 +85,20 @@ export function usePlannedMeals(
     setTrips((prev) => prev.filter((x) => x.id !== id));
   }, []);
 
+  // Anything short of a full answer keeps what is on screen: an empty plan would tell the cook there is nothing to do.
   const refetch = useCallback(async () => {
+    type Week = { meals: PlannedMeal[]; lunch?: LunchLocationRow[]; trips?: TripRow[] };
+    const read = async (week: string): Promise<Week | null> => {
+      try {
+        const res = await fetch(`/api/plan/meals?week=${week}`, { cache: "no-store" });
+        return res.ok ? ((await res.json()) as Week) : null;
+      } catch {
+        return null;
+      }
+    };
     if (weekOf) {
-      const res = await fetch(`/api/plan/meals?week=${weekOf}`, { cache: "no-store" });
-      if (res.ok) {
-        const j = (await res.json()) as { meals: PlannedMeal[]; lunch?: LunchLocationRow[]; trips?: TripRow[] };
+      const j = await read(weekOf);
+      if (j) {
         setMeals(sortMeals(j.meals));
         setLunchRows(j.lunch ?? []);
         setTrips(sortTrips(j.trips ?? []));
@@ -101,13 +110,11 @@ export function usePlannedMeals(
       const allLunch: LunchLocationRow[] = [];
       const allTrips = new Map<number, TripRow>();
       for (const w of weeks) {
-        const res = await fetch(`/api/plan/meals?week=${w}`, { cache: "no-store" });
-        if (res.ok) {
-          const j = (await res.json()) as { meals: PlannedMeal[]; lunch?: LunchLocationRow[]; trips?: TripRow[] };
-          all.push(...j.meals);
-          allLunch.push(...(j.lunch ?? []));
-          for (const t of j.trips ?? []) allTrips.set(t.id, t);
-        }
+        const j = await read(w);
+        if (!j) return;
+        all.push(...j.meals);
+        allLunch.push(...(j.lunch ?? []));
+        for (const t of j.trips ?? []) allTrips.set(t.id, t);
       }
       setMeals(sortMeals(all.filter((m) => m.planned_for >= window.from && m.planned_for <= window.to)));
       setLunchRows(allLunch.filter((r) => r.planned_for >= window.from && r.planned_for <= window.to));

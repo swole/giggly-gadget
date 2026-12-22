@@ -17,7 +17,7 @@ import { statusOf, timesLabel, type PlanStats } from "@/lib/library/status";
 import { DAY_LONG, addDays, formatWeekLabel, isoDow, todayInTz } from "@/lib/week";
 import { useRole } from "@/components/role/RoleProvider";
 import { PlanThisButton } from "@/components/plan/PlanThisSheet";
-import { useFacts } from "@/components/library/facts";
+import { useFact } from "@/components/library/facts";
 import { PinButton } from "@/components/library/PinButton";
 import { CookNote } from "@/components/kitchen/CookNote";
 import { EggEdge } from "@/components/ui/PageHead";
@@ -34,9 +34,11 @@ type Props = {
   stats: PlanStats;
   /** The planned meal this was opened from. */
   meal: PlannedMeal | null;
+  /** serverNow() of the page. */
+  fetchedAt: number;
 };
 
-export function RecipeDetail({ recipe, ingredients, stats, meal }: Props) {
+export function RecipeDetail({ recipe, ingredients, stats, meal, fetchedAt }: Props) {
   const search = useSearchParams();
   const router = useRouter();
   const role = useRole();
@@ -53,7 +55,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal }: Props) {
   const steps = useMemo(() => extractMethodSteps(recipe.instructions_md), [recipe.instructions_md]);
   // Buying and seasoning tips written beside the ingredients.
   const tips = useMemo(() => extractIngredientTips(recipe.instructions_md), [recipe.instructions_md]);
-  const fact = useFacts()[recipe.id];
+  const fact = useFact(recipe.id, fetchedAt);
   const rating = fact?.rating === undefined ? recipe.rating : fact.rating;
   const status = statusOf({ rating, last_made: recipe.last_made }, stats);
   const video = recipe.source_url ? detectVideo(recipe.source_url) : null;
@@ -83,7 +85,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal }: Props) {
           <button onClick={back} className="icon-btn btn-glass" aria-label="Back">
             <ChevronLeftIcon size={24} />
           </button>
-          <PinButton id={recipe.id} title={recipe.title} initial={recipe.want_to_try} variant="button" className="btn-sm !min-h-11" />
+          <PinButton id={recipe.id} title={recipe.title} initial={recipe.want_to_try} fetchedAt={fetchedAt} variant="button" className="btn-sm !min-h-11" />
         </div>
         <EggEdge />
       </header>
@@ -156,7 +158,7 @@ export function RecipeDetail({ recipe, ingredients, stats, meal }: Props) {
         {curator && (
           <section className="card mt-9 px-5 py-4">
             <h2 className="text-base font-semibold text-ink">{rating ? "Your rating" : "How was it?"}</h2>
-            <RatingStars recipeId={recipe.id} initial={recipe.rating} />
+            <RatingStars recipeId={recipe.id} initial={recipe.rating} fetchedAt={fetchedAt} />
           </section>
         )}
 

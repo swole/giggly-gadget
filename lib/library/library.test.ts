@@ -82,3 +82,9 @@ describe("shelves", () => {
     expect(cuisineCounts(rs)).toEqual([["Thai", 2], ["Other", 3]]);
   });
 });
+
+test("a dish cooked off the plan last week is not one you have missed", () => {
+  const missed = (last_made: string | null) => buildShelves(["A", "B", "C", "D"].map((t) => r(t, { rating: 5, last_made: t === "A" ? last_made : null, stats: { times: 1, eaten: 1, last: "2026-09-01" } })), TODAY).find((s) => s.key === "missed")?.recipes.length ?? 0;
+  expect(missed(null)).toBe(4);
+  expect(missed("2026-12-18")).toBe(3);
+});

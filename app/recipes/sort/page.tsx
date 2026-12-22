@@ -5,6 +5,7 @@ import { listLibrary } from "@/lib/library/queries";
 import { minutesOf } from "@/lib/library/types";
 import { isPlanner } from "@/lib/role";
 import { getRole } from "@/lib/role.server";
+import { serverNow } from "@/lib/week";
 
 export const metadata: Metadata = { title: "Sort recipes" };
 
@@ -20,5 +21,5 @@ export default async function SortPage() {
       about: [r.cuisine === "Other" ? null : r.cuisine, r.meal_type, minutesOf(r) ? `${minutesOf(r)} min` : null].filter(Boolean).join(", "),
       ingredients: r.ingredients.slice(0, 8),
     }));
-  return <SortDeck cards={cards} />;
+  return <SortDeck cards={cards} fetchedAt={serverNow()} />;
 }

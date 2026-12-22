@@ -17,7 +17,7 @@ import { Die } from "./Die";
 
 const HOW_FAR: readonly (readonly [LunchLocation, string])[] = [
   ["home", "At home"],
-  ["office", "Packed for the office"],
+  ["office", "At the office"],
 ];
 
 export function MealSheet({
@@ -49,9 +49,11 @@ export function MealSheet({
   onRemove: () => void;
   onClose: () => void;
 }) {
-  const [text, setText] = useState(meal.note ?? "");
+  // null until something is typed: the note can change on the other phone while this is open.
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? meal.note ?? "";
   const cook = ROLE_LABEL.helper;
-  const changed = text.trim() !== (meal.note ?? "");
+  const changed = draft !== null && draft.trim() !== (meal.note ?? "");
 
   function close() {
     if (changed) onNote(text.trim() || null);
@@ -76,7 +78,7 @@ export function MealSheet({
       <textarea
         id="meal-note"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => setDraft(e.target.value)}
         maxLength={240}
         rows={3}
         placeholder="Less salt. Use the pork ribs in the freezer."
@@ -98,7 +100,7 @@ export function MealSheet({
         <>
           <h3 className="mb-2 mt-5 text-sm font-semibold text-ink">Where lunch is eaten</h3>
           <div className="space-y-2">
-            {LUNCH_PEOPLE.filter((p) => !travel.away.includes(p) && (meal.eaters === "both" || meal.eaters === p)).map((p) => (
+            {LUNCH_PEOPLE.filter((p) => !travel.away.includes(p)).map((p) => (
               <div key={p} className="flex items-center gap-3">
                 <span className="w-16 shrink-0 text-[15px] text-body">{LUNCH_PERSON_LABEL[p]}</span>
                 <div className="flex-1">

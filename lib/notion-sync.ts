@@ -1,3 +1,4 @@
+import { laterDate } from "@/lib/week";
 import { notionClient, NOTION_RECIPES_DATA_SOURCE_ID } from "./notion";
 import { formatFindings, lintRecipe } from "@/lib/tag-lint";
 import { parseNotionRating } from "./rating";
@@ -111,15 +112,17 @@ export async function syncRecipesFromNotion(options: { force?: boolean } = {}): 
   const seen = new Set<string>();
 
   // 1. Load current sync state from Supabase (notion_updated_at + image_url per recipe)
-  const { data: existing } = await supa
+  const { data: existing, error: readErr } = await supa
     .from("recipes")
-    .select("id, notion_updated_at, image_url");
+    .select("id, notion_updated_at, image_url, last_made");
+  if (readErr) throw readErr; // without it every photo and cooked date would be overwritten
   const existingMap = new Map(
     (existing ?? []).map((r) => [
       r.id as string,
       {
         notion_updated_at: r.notion_updated_at as string | null,
         image_url: r.image_url as string | null,
+        last_made: r.last_made as string | null,
       },
     ])
   );
@@ -221,7 +224,7 @@ function externalCoverUrl(cover: NotionCover | undefined): string | null {
   const u = cover?.type === "external" ? cover.external?.url : null;
   return u && /^https:\/\//.test(u) && !expiringImage(u) ? u : null;
 }
-type PriorState = { notion_updated_at: string | null; image_url: string | null } | undefined;
+type PriorState = { notion_updated_at: string | null; image_url: string | null; last_made: string | null } | undefined;
 
 /** Upsert ONE Notion page into recipes + ingredients_parsed. Shared by the full sync and syncRecipePage(). */
 async function upsertNotionPage(
@@ -261,7 +264,7 @@ async function upsertNotionPage(
     tags: getMultiSelect(props, "Tags"),
     source_url: getUrl(props, "Source URL"),
     notes: getRichText(props, "Notes"),
-    last_made: getDate(props, "Last Made"),
+    last_made: laterDate(getDate(props, "Last Made"), prior?.last_made), // cooking is logged in the app, never in Notion
     want_to_try: getCheckbox(props, "Want to Try"),
     image_url: imageUrl,
     source,
@@ -312,13 +315,14 @@ export async function syncRecipePage(pageId: string): Promise<{ ok: boolean; err
       await supa.from("recipes").delete().eq("id", pageId);
       return { ok: true };
     }
-    const { data: existing } = await supa.from("recipes").select("notion_updated_at, image_url").eq("id", pageId).maybeSingle();
+    const { data: existing, error: readErr } = await supa.from("recipes").select("notion_updated_at, image_url, last_made").eq("id", pageId).maybeSingle();
+    if (readErr) throw readErr;
     await upsertNotionPage(
       notion,
       supa,
       page,
       existing
-        ? { notion_updated_at: existing.notion_updated_at as string | null, image_url: existing.image_url as string | null }
+        ? { notion_updated_at: existing.notion_updated_at as string | null, image_url: existing.image_url as string | null, last_made: existing.last_made as string | null }
         : undefined,
     );
     return { ok: true };

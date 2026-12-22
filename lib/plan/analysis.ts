@@ -49,7 +49,8 @@ export async function analyseRecipes(ids: string[] | null): Promise<RecipeAnalys
 async function analyseUncached(supa: ReturnType<typeof supabaseAdmin>, ids: string[] | null): Promise<RecipeAnalysis> {
   let rq = supa.from("recipes").select("id, title, instructions_md");
   if (ids) rq = rq.in("id", ids);
-  const [{ data: recipes }, ings] = await Promise.all([rq, allIngredients(supa, ids)]);
+  const [{ data: recipes, error }, ings] = await Promise.all([rq, allIngredients(supa, ids)]);
+  if (error) throw error; // or an empty answer would sit in the cache
 
   const namesBy = new Map<string, string[]>();
   const rawsBy = new Map<string, string[]>();
